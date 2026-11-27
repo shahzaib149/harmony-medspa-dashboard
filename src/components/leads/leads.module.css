@@ -126,3 +126,24 @@ button.cell:focus-visible { outline: 2px solid var(--focus); outline-offset: -2p
 .kv a:hover { color: var(--brand-primary); text-decoration: underline; text-underline-offset: 3px; }
 .kvMuted { font-weight: 500 !important; color: var(--text-muted) !important; }
 .statusRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+
+/* ===== Inbox layout (desktop): list left, selected lead right ===== */
+.inbox { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); height: max(560px, calc(100dvh - 150px)); overflow: hidden; border-radius: 22px; background: var(--surface-1); border: 1px solid var(--border-subtle); box-shadow: var(--elev-2); }
+.inboxList { overflow-y: auto; border-right: 1px solid var(--border-subtle); scrollbar-width: thin; }
+.inboxCount { position: sticky; top: 0; z-index: 1; padding: 12px 18px; font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); background: color-mix(in srgb, var(--surface-1) 92%, transparent); backdrop-filter: blur(6px); border-bottom: 1px solid var(--border-subtle); }
+.inboxItem { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; padding: 13px 18px; text-align: left; border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 60%, transparent); transition: background-color .15s ease; }
+.inboxItem:hover { background: color-mix(in srgb, var(--brand-primary) 4%, var(--surface-1)); }
+.inboxItem:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.inboxItem[aria-selected="true"] { background: color-mix(in srgb, var(--brand-primary) 9%, var(--surface-1)); }
+.inboxItem[aria-selected="true"]::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--brand-primary); }
+.inboxIni { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; font-size: 12px; font-weight: 800; color: var(--brand-primary); background: color-mix(in srgb, var(--brand-primary) 14%, var(--surface-1)); }
+.inboxName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-jakarta), var(--font-inter), sans-serif; font-size: 14px; font-weight: 700; color: var(--text-primary); }
+.inboxSub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-muted); }
+.inboxMeta { display: grid; justify-items: end; gap: 6px; font-size: 11.5px; color: var(--text-muted); white-space: nowrap; }
+.inboxDot { width: 9px; height: 9px; border-radius: 50%; }
+.inboxPane { min-width: 0; overflow: hidden; display: flex; }
+.inboxEmpty { display: grid; place-items: center; width: 100%; padding: 24px; text-align: center; font-size: 13.5px; color: var(--text-muted); }
+/* Details shown inline (no overlay, no close button) */
+.inlinePanel { display: flex; flex-direction: column; width: 100%; min-width: 0; height: 100%; overflow: hidden; background: var(--surface-1); animation: fade .25s ease both; }
+.inlinePanel [aria-label="Close lead details"] { display: none; }
+.replyToggle { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--text-secondary); }

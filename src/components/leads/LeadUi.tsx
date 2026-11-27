@@ -890,7 +890,10 @@ export function LeadDetailsModal({
   notifying,
   notified,
   onReclassify,
-  reclassifying
+  reclassifying,
+  inline = false,
+  onToggleReplied,
+  replyBusy = false
 }: {
   lead: Lead | null;
   duplicate: boolean;
@@ -907,6 +910,10 @@ export function LeadDetailsModal({
   notified: boolean;
   onReclassify: (lead: Lead, leadType: LeadType) => void;
   reclassifying: boolean;
+  /** Show inside the page (Leads inbox) instead of as a slide-in drawer. */
+  inline?: boolean;
+  onToggleReplied?: (lead: Lead) => void;
+  replyBusy?: boolean;
 }) {
   const [updating, setUpdating] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -1019,18 +1026,12 @@ export function LeadDetailsModal({
     },
   ];
 
-  return (
-    <div className={lx.drawerWrap}>
-      <button
-        className={lx.drawerScrim}
-        aria-label="Close lead detail panel"
-        onClick={onClose}
-      />
+  const panel = (
       <aside
-        role="dialog"
-        aria-modal="true"
+        role={inline ? "region" : "dialog"}
+        aria-modal={inline ? undefined : true}
         aria-label={`Lead details: ${lead.name || "Unnamed lead"}`}
-        className={lx.drawer}
+        className={inline ? lx.inlinePanel : lx.drawer}
       >
         <div
           className={`mobile-safe-top flex shrink-0 items-start justify-between gap-4 border-b p-4 sm:p-5 ${lx.drawerHead}`}
@@ -1083,6 +1084,20 @@ export function LeadDetailsModal({
 
           <div className="flex flex-wrap items-center gap-2">
             <StatusPill status={lead.status} />
+            {onToggleReplied && (
+              <span className={lx.replyToggle}>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={lead.replied}
+                  aria-label={`Mark ${lead.name || "lead"} as ${lead.replied ? "not replied" : "replied"}`}
+                  disabled={!canUpdate || replyBusy}
+                  onClick={() => onToggleReplied(lead)}
+                  className={`${lx.switch} ${replyBusy ? lx.switchBusy : ""}`}
+                />
+                Replied
+              </span>
+            )}
             {duplicate && <StatusPill status="Duplicate" />}
             <DeliveryPill label="SMS" value={lead.smsSentStatus} />
             <DeliveryPill label="Email" value={lead.emailSentStatus} />
@@ -1409,6 +1424,17 @@ export function LeadDetailsModal({
           )}
         </div>
       </aside>
+  );
+
+  if (inline) return panel;
+  return (
+    <div className={lx.drawerWrap}>
+      <button
+        className={lx.drawerScrim}
+        aria-label="Close lead detail panel"
+        onClick={onClose}
+      />
+      {panel}
     </div>
   );
 }

@@ -493,6 +493,15 @@ export default function LeadsClient() {
   const summaryRequestRef = useRef<AbortController | null>(null);
   const hasLoadedRowsRef = useRef(useCachedFirstPage);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
+  // Desktop shows the Leads inbox (list + details side by side); smaller screens keep the drawer.
+  const [isDesktop, setIsDesktop] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setIsDesktop(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Lead | null>(null);
@@ -985,6 +994,51 @@ export default function LeadsClient() {
       setImportingLeads(false);
       if (importInputRef.current) importInputRef.current.value = "";
     }
+  }
+
+  // Desktop inbox: keep a lead open on the right, the first one on the page by default.
+  useEffect(() => {
+    if (!isDesktop || filtered.length === 0) return;
+    if (selectedLead && (selectedLead.id === deepLinkLeadId || filtered.some((item) => item.id === selectedLead.id))) return;
+    setSelectedLead(filtered[0]);
+  }, [isDesktop, filtered, selectedLead, deepLinkLeadId]);
+
+  function renderLeadDetails(inline: boolean) {
+    return (
+        <LeadDetailsModal
+          lead={selectedLead}
+          duplicate={selectedLead ? isDuplicateLead(selectedLead) : false}
+          onClose={() => {
+            setSelectedLead(null);
+            if (deepLinkLeadId) updateQuery({ lead: null }, { resetPagination: false });
+          }}
+          onStatusChange={(updated) => {
+            applyLeadUpdate(updated);
+            void reloadRowsAndSummary();
+          }}
+          canUpdate={canUpdateLeads}
+          canDelete={canDeleteLeads}
+          onDelete={(lead) => void deleteLead(lead)}
+          getAuthHeaders={getAuthHeaders}
+          onLeadUpdate={(updated) => {
+            setLeads((current) =>
+              current.map((item) => (item.id === updated.id ? updated : item)),
+            );
+            setSelectedLead(updated);
+            showToast("success", "Lead updated");
+            void reloadRowsAndSummary();
+          }}
+          onAddToCampaign={role === "admin" ? setCampaignLead : undefined}
+          onNotify={(lead) => void notifyHayden(lead)}
+          notifying={selectedLead ? notifyingHayden.has(selectedLead.id) : false}
+          notified={selectedLead ? notifiedHayden.has(selectedLead.id) : false}
+          onReclassify={(lead, leadType) => void reclassifyLead(lead, leadType)}
+          reclassifying={reclassifying}
+          inline={inline}
+          onToggleReplied={(lead) => void changeReplied(lead, !lead.replied)}
+          replyBusy={selectedLead ? updatingReplied.has(selectedLead.id) : false}
+        />
+    );
   }
 
   async function changeReplied(lead: Lead, replied: boolean) {
@@ -1808,290 +1862,53 @@ export default function LeadsClient() {
         <GiftCardsTable leads={filtered} onOpen={setSelectedLead} />
       ) : (
         <>
-          <div
-            className={`hidden lg:block ${lx.tableCard}`}
-          >
-            <div className="max-h-[68vh] overflow-y-auto overflow-x-hidden">
-              <table className="w-full table-fixed border-separate border-spacing-0">
-                <thead className="sticky top-0 z-10">
-                  <tr style={{ backgroundColor: "var(--background-subtle)" }}>
-                    {[
-                      { key: "name", label: "Lead", width: "w-[16%]" },
-                      { key: "contact", label: "Contact", width: "w-[13%]" },
-                      { key: "source", label: "Source", width: "w-[11%]" },
-                      { key: "status", label: "Status", width: "w-[132px]" },
-                      { key: "campaigns", label: "Campaigns", width: "" },
-                      { key: "replied", label: "Replied", width: "w-[60px]" },
-                      { key: "delivery", label: "Delivery", width: "w-[112px]" },
-                      { key: "activity", label: "Activity", width: "w-[96px]" },
-                      { key: "actions", label: "", width: "w-[104px]" },
-                    ].map((heading) => (
-                      <th
-                        key={heading.key}
-                        className={`border-b py-3 text-left font-bold uppercase ${lx.th} ${heading.width} ${heading.key === "actions" ? "px-2" : "px-3"}`}
-                        style={{ color: DIM, borderColor: BORDER_SOFT }}
-                      >
-                        {heading.label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((lead) => {
-                    const duplicate = isDuplicateLead(lead);
-                    return (
-                      <tr
-                        key={lead.id}
-                        className={`group cursor-pointer ${lx.row}`}
-                        onClick={() => setSelectedLead(lead)}
-                        tabIndex={0}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" || event.key === " ")
-                            setSelectedLead(lead);
-                        }}
-                      >
-                        <td
-                          className="border-b px-3 py-3"
-                          style={{ borderColor: BORDER_SOFT }}
-                        >
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <span className={`${lx.ini} hidden min-[1280px]:grid`} aria-hidden="true">
-                              {initials(lead.name)}
-                            </span>
-                            <div className="min-w-0">
-                              <p
-                                className="text-sm font-bold [overflow-wrap:anywhere]"
-                                style={{ color: TEXT }}
-                              >
-                                {lead.name || "Unnamed lead"}
-                              </p>
-                              <p
-                                className="text-[11px] [overflow-wrap:anywhere]"
-                                style={{ color: duplicate ? "#A1A1AA" : DIM }}
-                              >
-                                {duplicate
-                                  ? "Possible duplicate"
-                                  : lead.treatment || "No treatment captured"}
-                              </p>
-                              <LeadClassificationChips lead={lead} />
-                            </div>
-                          </div>
-                        </td>
-                        <td
-                          className="border-b px-3 py-3 text-xs [overflow-wrap:anywhere]"
-                          style={{ borderColor: BORDER_SOFT, color: MUTED }}
-                        >
-                          <span className="block">{lead.phone || "-"}</span>
-                          <span className="mt-0.5 block">{lead.email || "-"}</span>
-                        </td>
-                        <td
-                          className="border-b px-3 py-3 text-xs font-semibold [overflow-wrap:anywhere]"
-                          style={{ borderColor: BORDER_SOFT, color: TEXT }}
-                        >
-                          <span className="block">{sourceLabel(lead.source)}</span>
-                          {lead.utmCampaign && (
-                            <small className="mt-0.5 block font-normal" style={{ color: MUTED }}>
-                              Campaign: {adCampaignLabel(lead.utmCampaign)}
-                            </small>
-                          )}
-                          {lead.utmAdGroup && (
-                            <small className="block font-normal" style={{ color: MUTED }}>
-                              Ad group: {adGroupLabel(lead.utmAdGroup)}
-                            </small>
-                          )}
-                        </td>
-                        <td
-                          className="border-b px-1.5 py-3"
-                          style={{ borderColor: BORDER_SOFT }}
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          {canUpdateLeads ? (
-                            <select
-                              value={lead.status}
-                              onChange={(event) =>
-                                changeRowStatus(lead, event.target.value)
-                              }
-                              className={`w-full max-w-full border ${lx.statusSel}`}
-                              style={{
-                                color: (
-                                  STATUS_CONFIG[lead.status] ??
-                                  STATUS_CONFIG.New
-                                ).color,
-                                backgroundColor: (
-                                  STATUS_CONFIG[lead.status] ??
-                                  STATUS_CONFIG.New
-                                ).bg,
-                                borderColor: (
-                                  STATUS_CONFIG[lead.status] ??
-                                  STATUS_CONFIG.New
-                                ).border
-                              }}
-                              aria-label={`Change status for ${lead.name}`}
-                            >
-                              {STATUS_OPTIONS.map((status) => (
-                                <option key={status} value={status}>
-                                  {status}
-                                </option>
-                              ))}
-                            </select>
-                          ) : (
-                            <StatusPill status={lead.status} />
-                          )}
-                        </td>
-                        <td
-                          className="border-b px-3 py-3 [overflow-wrap:anywhere]"
-                          style={{ borderColor: BORDER_SOFT }}
-                        >
-                          <LeadCampaignBadges campaigns={lead.campaigns} />
-                        </td>
-                        <td
-                          className="border-b px-3 py-3"
-                          style={{ borderColor: BORDER_SOFT }}
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={lead.replied}
-                            aria-label={`Mark ${lead.name || "lead"} as ${lead.replied ? "not replied" : "replied"}`}
-                            disabled={
-                              !canUpdateLeads || updatingReplied.has(lead.id)
-                            }
-                            onClick={() =>
-                              void changeReplied(lead, !lead.replied)
-                            }
-                            className={`${lx.switch} ${updatingReplied.has(lead.id) ? lx.switchBusy : ""}`}
-                          >
-                            {updatingReplied.has(lead.id) ? (
-                              <Loader2
-                                size={13}
-                                className="absolute inset-0 m-auto animate-spin"
-                                style={{ color: "#fff" }}
-                              />
-                            ) : null}
-                          </button>
-                        </td>
-                        <td
-                          className="border-b px-1.5 py-3"
-                          style={{ borderColor: BORDER_SOFT }}
-                        >
-                          <div className="flex flex-col items-start gap-1">
-                            <DeliveryPill
-                              label="SMS"
-                              value={lead.smsSentStatus}
-                            />
-                            <DeliveryPill
-                              label="Email"
-                              value={lead.emailSentStatus}
-                            />
-                          </div>
-                        </td>
-                        <td
-                          className="border-b px-3 py-3 text-[11px] leading-4"
-                          style={{ borderColor: BORDER_SOFT, color: MUTED }}
-                        >
-                          <span className="block">Created {timeAgo(lead.createdAt)}</span>
-                          <span className="mt-1 block">
-                            {lastContacted(lead)
-                              ? `Contacted ${timeAgo(lastContacted(lead))}`
-                              : "Not contacted"}
-                          </span>
-                        </td>
-                        <td
-                          className="relative border-b px-2 py-3 text-right"
-                          style={{ borderColor: BORDER_SOFT }}
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          <div className={`flex items-center justify-end gap-1 ${lx.acts}`}>
-                            {canUpdateLeads && (
-                              <NotifyHaydenButton
-                                lead={lead}
-                                compact
-                                notifying={notifyingHayden.has(lead.id)}
-                                notified={notifiedHayden.has(lead.id)}
-                                onNotify={(item) => void notifyHayden(item)}
-                              />
-                            )}
-                            {canDeleteLeads && (
-                              <button
-                                type="button"
-                                className={`${lx.ab} ${lx.abDanger}`}
-                                aria-label={`Delete ${lead.name || "lead"}`}
-                                onClick={() => void deleteLead(lead)}
-                                title="Delete lead"
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            )}
-                            <button
-                              className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border"
-                              style={{
-                                borderColor: BORDER_SOFT,
-                                color: MUTED,
-                                backgroundColor: "rgba(255,255,255,0.025)"
-                              }}
-                              aria-label={`Open quick actions for ${lead.name}`}
-                              onClick={() =>
-                                setOpenMenuId(
-                                  openMenuId === lead.id ? null : lead.id,
-                                )
-                              }
-                            >
-                              <MoreHorizontal size={15} />
-                            </button>
-                          </div>
-                          {openMenuId === lead.id && (
-                            <div
-                              className="absolute right-3 top-10 z-20 w-44 rounded-xl border p-1 text-left"
-                              style={{
-                                backgroundColor: "#08080C",
-                                borderColor: BORDER,
-                                boxShadow: "0 18px 50px rgba(0,0,0,0.35)"
-                              }}
-                            >
-                              <a
-                                href={`tel:${lead.phone}`}
-                                className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold"
-                                style={{ color: TEXT }}
-                              >
-                                <Phone size={13} /> Call
-                              </a>
-                              <a
-                                href={`mailto:${lead.email}`}
-                                className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold"
-                                style={{ color: TEXT }}
-                              >
-                                <Mail size={13} /> Email
-                              </a>
-                              <button
-                                onClick={() =>
-                                  navigator.clipboard?.writeText(
-                                    `${lead.name} ${lead.phone} ${lead.email}`,
-                                  )
-                                }
-                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold"
-                                style={{ color: TEXT }}
-                              >
-                                <Copy size={13} /> Copy contact
-                              </button>
-                              {canDeleteLeads && (
-                                <button
-                                  type="button"
-                                  onClick={() => void deleteLead(lead)}
-                                  className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold"
-                                  style={{ color: "#F87171" }}
-                                >
-                                  <Trash2 size={13} /> Delete lead
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+          <div className={`hidden lg:grid ${lx.inbox}`}>
+            <div
+              className={lx.inboxList}
+              role="listbox"
+              aria-label="Leads"
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+                event.preventDefault();
+                const index = filtered.findIndex((item) => item.id === selectedLead?.id);
+                const next = filtered[Math.min(filtered.length - 1, Math.max(0, index + (event.key === "ArrowDown" ? 1 : -1)))];
+                if (next) {
+                  setSelectedLead(next);
+                  document.getElementById(`inbox-${next.id}`)?.focus();
+                }
+              }}
+            >
+              <p className={lx.inboxCount}>{filtered.length} {filtered.length === 1 ? "lead" : "leads"} on this page</p>
+              {filtered.map((lead) => {
+                const duplicate = isDuplicateLead(lead);
+                const cfg = STATUS_CONFIG[lead.status] ?? STATUS_CONFIG.New;
+                return (
+                  <button
+                    key={lead.id}
+                    id={`inbox-${lead.id}`}
+                    type="button"
+                    role="option"
+                    aria-selected={selectedLead?.id === lead.id}
+                    className={lx.inboxItem}
+                    onClick={() => setSelectedLead(lead)}
+                  >
+                    <span className={lx.inboxIni} aria-hidden="true">{initials(lead.name)}</span>
+                    <span className="min-w-0">
+                      <span className={`block ${lx.inboxName}`}>{lead.name || "Unnamed lead"}</span>
+                      <span className={`block ${lx.inboxSub}`}>{duplicate ? "Possible duplicate" : lead.treatment || sourceLabel(lead.source)}</span>
+                    </span>
+                    <span className={lx.inboxMeta}>
+                      {timeAgo(lead.createdAt)}
+                      <span className={lx.inboxDot} style={{ backgroundColor: cfg.color }} title={cfg.label} aria-label={`Status: ${cfg.label}`} />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className={lx.inboxPane}>
+              {isDesktop && selectedLead ? renderLeadDetails(true) : (
+                <p className={lx.inboxEmpty}>Select a lead to see the details.</p>
+              )}
             </div>
           </div>
 
@@ -2325,36 +2142,7 @@ export default function LeadsClient() {
         </nav>
       )}
 
-      <LeadDetailsModal
-        lead={selectedLead}
-        duplicate={selectedLead ? isDuplicateLead(selectedLead) : false}
-        onClose={() => {
-          setSelectedLead(null);
-          if (deepLinkLeadId) updateQuery({ lead: null }, { resetPagination: false });
-        }}
-        onStatusChange={(updated) => {
-          applyLeadUpdate(updated);
-          void reloadRowsAndSummary();
-        }}
-        canUpdate={canUpdateLeads}
-        canDelete={canDeleteLeads}
-        onDelete={(lead) => void deleteLead(lead)}
-        getAuthHeaders={getAuthHeaders}
-        onLeadUpdate={(updated) => {
-          setLeads((current) =>
-            current.map((item) => (item.id === updated.id ? updated : item)),
-          );
-          setSelectedLead(updated);
-          showToast("success", "Lead updated");
-          void reloadRowsAndSummary();
-        }}
-        onAddToCampaign={role === "admin" ? setCampaignLead : undefined}
-        onNotify={(lead) => void notifyHayden(lead)}
-        notifying={selectedLead ? notifyingHayden.has(selectedLead.id) : false}
-        notified={selectedLead ? notifiedHayden.has(selectedLead.id) : false}
-        onReclassify={(lead, leadType) => void reclassifyLead(lead, leadType)}
-        reclassifying={reclassifying}
-      />
+      {!isDesktop && renderLeadDetails(false)}
       {role === "admin" && <AddLeadsToCampaignModal
         open={Boolean(campaignLead)}
         initialLeadId={campaignLead?.id}
