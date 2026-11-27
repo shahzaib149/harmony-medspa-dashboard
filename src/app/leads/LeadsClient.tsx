@@ -1912,7 +1912,7 @@ export default function LeadsClient() {
             </div>
           </div>
 
-          <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 lg:hidden">
+          <div className={`grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 lg:hidden ${lx.cardsIn}`}>
             {filtered.map((lead) => {
               const duplicate = isDuplicateLead(lead);
               return (

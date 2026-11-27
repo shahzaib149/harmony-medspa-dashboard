@@ -81,7 +81,8 @@ export type BlogSummary = Pick<
   | "updatedAt"
   | "publishedAt"
   | "updatedBy"
-> & { wordCount: number };
+  | "excerpt"
+> & { wordCount: number; coverImage: string | null };
 
 export type SeoBreadcrumb = { name: string; url: string };
 

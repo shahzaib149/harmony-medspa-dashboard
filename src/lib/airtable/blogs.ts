@@ -3,7 +3,7 @@ import "server-only";
 import { AIRTABLE_LEADS_BASE_ID, getAirtableApiKey } from "@/lib/airtable/config";
 import { blogWordCount, slugifyBlogKeyword, validateBlog } from "@/lib/blogs/seo";
 import { blogTransitionError, parseBlogStatus } from "@/lib/blogs/lifecycle";
-import type { BlogContentBlock, BlogInput, BlogRecord, BlogStatus, BlogSummary } from "@/lib/blogs/types";
+import type { BlogContentBlock, BlogImageBlock, BlogInput, BlogRecord, BlogStatus, BlogSummary } from "@/lib/blogs/types";
 import { resilientFetch } from "@/lib/network/resilient-fetch";
 
 const BASE_ID = process.env.AIRTABLE_BLOGS_BASE_ID?.trim() || AIRTABLE_LEADS_BASE_ID;
@@ -387,6 +387,8 @@ export function blogSummary(blog: BlogRecord): BlogSummary {
     updatedAt: blog.updatedAt,
     publishedAt: blog.publishedAt,
     updatedBy: blog.updatedBy,
+    excerpt: blog.excerpt,
+    coverImage: blog.content.find((block): block is BlogImageBlock => block.type === "image")?.url || null,
     wordCount: blogWordCount(blog.content),
   };
 }

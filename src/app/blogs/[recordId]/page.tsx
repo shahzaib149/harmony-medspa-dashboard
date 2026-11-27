@@ -14,8 +14,9 @@ export default async function BlogPreviewPage({ params }: { params: Promise<{ re
 
   return (
     <DashboardLayout
-      title="Blog preview"
-      subtitle="Review the article inside the dashboard before editing or opening the published page."
+      title="Blogs"
+      subtitle="Read the article before editing or opening it on the website."
+      titleInPage
     >
       <BlogPreview
         blog={blog}
