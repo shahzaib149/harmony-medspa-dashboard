@@ -2,16 +2,22 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { BellRing, Menu, X } from "lucide-react";
+import { Menu, Moon, PhoneCall, Sun } from "lucide-react";
 import Sidebar from "./Sidebar";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
+import { useTheme } from "@/components/theme/ThemeProvider";
+import sh from "./shell.module.css";
+
+const CALLS_COUNT_KEY = "harmony-call-details-count";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
   title: string;
   subtitle?: string;
   actions?: React.ReactNode;
+  /** The page renders its own large heading (PageHero); the bar then shows a breadcrumb instead of a second h1. */
+  titleInPage?: boolean;
 }
 
 export default function DashboardLayout({
@@ -19,10 +25,11 @@ export default function DashboardLayout({
   title,
   subtitle,
   actions,
+  titleInPage = false,
 }: DashboardLayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [showCallPrompt, setShowCallPrompt] = useState(false);
   const [callPromptCount, setCallPromptCount] = useState(0);
+  const { resolvedTheme, setTheme, mounted } = useTheme();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const pathname = usePathname();
@@ -30,6 +37,8 @@ export default function DashboardLayout({
 
   useEffect(() => {
     if (isLoading || !user) return;
+    const stored = Number(sessionStorage.getItem(CALLS_COUNT_KEY) ?? 0);
+    if (stored > 0) setCallPromptCount(stored);
     const seenKey = `harmony-call-details-prompt-seen:${user.id}`;
     const pendingKey = "harmony-call-details-prompt-pending";
     const pending = sessionStorage.getItem(pendingKey) === "1";
@@ -41,10 +50,8 @@ export default function DashboardLayout({
       .then((response) => (response.ok ? response.json() as Promise<{ needsDetails?: number }> : null))
       .then((body) => {
         const count = body?.needsDetails ?? 0;
-        if (count > 0) {
-          setCallPromptCount(count);
-          setShowCallPrompt(true);
-        }
+        sessionStorage.setItem(CALLS_COUNT_KEY, String(count));
+        setCallPromptCount(count);
       })
       .catch(() => undefined);
   }, [isLoading, user]);
@@ -98,7 +105,7 @@ export default function DashboardLayout({
 
   return (
     <div
-      className="flex min-h-dvh w-full min-w-0 max-w-full overflow-x-hidden"
+      className="flex min-h-dvh w-full min-w-0 max-w-full overflow-x-clip"
       style={{ backgroundColor: "var(--background)" }}
     >
       {/* Sidebar */}
@@ -115,81 +122,53 @@ export default function DashboardLayout({
 
       {/* Main content — offset by sidebar on xl+ */}
       <main
-        className="min-h-dvh w-full min-w-0 max-w-full flex-1 overflow-x-hidden xl:ml-[240px]"
+        className="min-h-dvh w-full min-w-0 max-w-full flex-1 overflow-x-clip xl:ml-[280px]"
         style={{ backgroundColor: "var(--background)" }}
       >
-        {showCallPrompt && (
-          <aside
-            role="status"
-            aria-label="Call details reminder"
-            className="fixed inset-x-3 top-3 z-[120] mx-auto flex max-w-xl items-start gap-3 rounded-2xl border border-[var(--warning-border)] bg-[var(--warning-bg)] px-4 py-3 text-[var(--warning-text)] shadow-[var(--shadow-modal)] sm:inset-x-auto sm:right-5 sm:top-5 sm:mx-0"
-          >
-            <BellRing size={19} className="mt-0.5 shrink-0" aria-hidden="true" />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-extrabold">{callPromptCount} {callPromptCount === 1 ? "call needs" : "calls need"} details</p>
-              <p className="mt-0.5 text-xs leading-5">Open Leads → Call Leads and add caller details for follow-up.</p>
-              <Link
-                href="/leads?view=calls&needs=1"
-                onClick={() => setShowCallPrompt(false)}
-                className="mt-2 inline-flex min-h-10 items-center rounded-xl border border-current px-3 text-xs font-extrabold"
-              >
-                Review call leads
-              </Link>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowCallPrompt(false)}
-              className="grid size-10 shrink-0 place-items-center rounded-xl"
-              aria-label="Dismiss call details reminder"
-            >
-              <X size={16} />
-            </button>
-          </aside>
-        )}
-        {/* Top header */}
-        <header
-          className="mobile-safe-top sticky top-0 z-30 flex min-h-16 items-center gap-3 px-4 py-3 md:min-h-0 md:px-8 md:py-4"
-          style={{
-            backgroundColor:
-              "color-mix(in srgb, var(--background-subtle) 94%, transparent)",
-            borderBottom: "1px solid var(--border-subtle)",
-          }}
-        >
+        <header className={`mobile-safe-top ${sh.top}`}>
           {/* Hamburger — shown while the sidebar is a drawer */}
           <button
             ref={menuButtonRef}
-            className="-ml-1 grid size-11 flex-shrink-0 place-items-center rounded-xl xl:hidden"
+            className={`${sh.menu} xl:hidden`}
             onClick={() => setMobileOpen(true)}
-            style={{ color: "var(--brand-primary)" }}
             aria-label="Open menu"
             aria-expanded={mobileOpen}
             aria-controls="dashboard-navigation"
           >
-            <Menu size={22} />
+            <Menu size={19} />
           </button>
 
-          <div className="min-w-0 flex-1">
-            <h1
-              className="break-words text-base font-semibold leading-5 md:text-lg md:leading-6"
-              style={{ color: "var(--text-primary)" }}
-            >
-              {title}
-            </h1>
-            {subtitle && (
-              <p
-                className="mt-0.5 line-clamp-2 text-xs leading-4 md:text-sm md:leading-5"
-                style={{ color: "var(--text-muted)" }}
-              >
-                {subtitle}
-              </p>
-            )}
-          </div>
-
-          {actions && (
-            <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-              {actions}
+          {titleInPage ? (
+            <p className={sh.crumb}>Harmony CRM / <b>{title}</b></p>
+          ) : (
+            <div className="min-w-0 flex-1">
+              <h1 className="break-words text-base font-semibold leading-5 md:text-lg md:leading-6" style={{ color: "var(--text-primary)" }}>{title}</h1>
+              {subtitle && <p className="mt-0.5 line-clamp-2 text-xs leading-4 md:text-sm md:leading-5" style={{ color: "var(--text-muted)" }}>{subtitle}</p>}
             </div>
           )}
+
+          <div className={sh.topActions}>
+            {actions && <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">{actions}</div>}
+            {callPromptCount > 0 && (
+              <Link
+                href="/leads?view=calls&needs=1"
+                className={sh.callsChip}
+                aria-label={`${callPromptCount} ${callPromptCount === 1 ? "call needs" : "calls need"} details. Review call leads.`}
+              >
+                <PhoneCall size={14} aria-hidden="true" />
+                {callPromptCount}<span className={sh.callsText}>&nbsp;{callPromptCount === 1 ? "call needs" : "calls need"} details</span>
+              </Link>
+            )}
+            <button
+              type="button"
+              className={sh.iconBtn}
+              onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+              aria-label={mounted && resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              title="Switch theme"
+            >
+              {mounted && resolvedTheme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
+          </div>
         </header>
 
         <div className="w-full min-w-0 max-w-full overflow-x-hidden px-4 py-5 max-[340px]:px-3 md:px-6 md:py-6 lg:px-8">

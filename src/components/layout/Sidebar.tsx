@@ -2,7 +2,7 @@
 
 
 import { Skeleton } from "@/components/ui/Skeleton";
-import { forwardRef, useMemo } from "react";
+import { forwardRef, useMemo, type CSSProperties } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -10,37 +10,51 @@ import {
   ChartNoAxesCombined,
   LayoutDashboard,
   BookOpenText,
+  ChevronRight,
   LogOut,
   Megaphone,
   Settings,
   ScrollText,
   Sparkles,
   TrendingUp,
-  UserCircle,
   Users,
   X,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { formatRole } from "@/lib/auth/permissions";
 import { DASHBOARD_REFRESH_EVENT } from "@/lib/dashboard-refresh";
+import sh from "./shell.module.css";
 import {
   DATA_CACHE_KEYS,
   preloadDashboardData,
 } from "@/lib/dashboard-data-cache";
 
-const navItems = [
-  { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
-  { href: "/google-ads-analytics", label: "Google Ads", icon: TrendingUp },
-  { href: "/website-analytics", label: "Website Analytics", icon: ChartNoAxesCombined },
-  { href: "/aeo", label: "AI Search", icon: Sparkles },
-  { href: "/leads", label: "Leads", icon: Users },
-  { href: "/dashboard/dormant-patients", label: "Dormant Patients", icon: HeartHandshake },
-  { href: "/campaigns", label: "Campaigns", icon: Megaphone },
-  { href: "/blogs", label: "Blogs", icon: BookOpenText },
-  { href: "/audit-log", label: "Audit Log", icon: ScrollText, adminOnly: true },
-  { href: "/settings", label: "Settings", icon: Settings },
+type NavItem = { href: string; label: string; icon: typeof LayoutDashboard; adminOnly?: boolean };
+
+const navGroups: Array<{ label: string; items: NavItem[] }> = [
+  { label: "Grow", items: [
+    { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+    { href: "/google-ads-analytics", label: "Google Ads", icon: TrendingUp },
+    { href: "/website-analytics", label: "Website Analytics", icon: ChartNoAxesCombined },
+    { href: "/aeo", label: "AI Search", icon: Sparkles },
+  ] },
+  { label: "Patients", items: [
+    { href: "/leads", label: "Leads", icon: Users },
+    { href: "/dashboard/dormant-patients", label: "Dormant Patients", icon: HeartHandshake },
+    { href: "/campaigns", label: "Campaigns", icon: Megaphone },
+  ] },
+  { label: "Content", items: [{ href: "/blogs", label: "Blogs", icon: BookOpenText }] },
+  { label: "Admin", items: [
+    { href: "/audit-log", label: "Audit Log", icon: ScrollText, adminOnly: true },
+    { href: "/settings", label: "Settings", icon: Settings },
+  ] },
   // Google Business — hidden until GBP API access is granted. See docs/google-business-profile.md
 ];
+
+function initials(name: string) {
+  const parts = name.replace(/@.*/, "").split(/[s._-]+/).filter(Boolean);
+  return (parts.length > 1 ? parts[0][0] + parts[1][0] : (parts[0] ?? "").slice(0, 2)).toUpperCase();
+}
 
 interface SidebarProps {
   mobileOpen?: boolean;
@@ -58,8 +72,10 @@ const Sidebar = forwardRef<HTMLElement, SidebarProps>(function Sidebar(
   // profile loads we show a neutral loading label — never "Signed in".
   const displayName = profile?.full_name || profile?.email || (isLoading ? "" : "Not signed in");
 
-  const filteredNavItems = useMemo(
-    () => navItems.filter((item) => !item.adminOnly || role === "admin"),
+  const visibleGroups = useMemo(
+    () => navGroups
+      .map((group) => ({ ...group, items: group.items.filter((item) => !item.adminOnly || role === "admin") }))
+      .filter((group) => group.items.length > 0),
     [role],
   );
 
@@ -105,155 +121,70 @@ const Sidebar = forwardRef<HTMLElement, SidebarProps>(function Sidebar(
       aria-modal={mobileOpen ? true : undefined}
       aria-label="Dashboard navigation"
       className={[
-        "fixed left-0 top-0 z-50 flex h-dvh w-[min(84vw,320px)] flex-col xl:w-[240px]",
+        // Phone/tablet: full-height drawer. Desktop: floating panel sized to its content.
+        "fixed left-0 top-0 z-50 flex h-dvh w-[min(84vw,320px)] flex-col xl:left-4 xl:top-4 xl:h-[calc(100dvh-2rem)] xl:w-[248px]",
         // Closed drawer is invisible as well as off-screen so Tab can't reach its links.
         // Visibility flips instantly on open (so focus can land) and after the slide on close.
         mobileOpen
           ? "visible translate-x-0 [transition:transform_300ms_ease-in-out,visibility_0s]"
           : "invisible -translate-x-full [transition:transform_300ms_ease-in-out,visibility_0s_300ms]",
         "xl:visible xl:translate-x-0",
+        sh.side,
       ].join(" ")}
-      style={{
-        backgroundColor: "var(--background-subtle)",
-        borderRight: "1px solid var(--border-subtle)",
-      }}
     >
-      {/* Brand */}
-      <div
-        className="mobile-safe-top flex items-center justify-between px-5 py-5 xl:px-6 xl:py-6"
-        style={{ borderBottom: "1px solid var(--border-subtle)" }}
-      >
-        <Link
-          href="/dashboard"
-          className="block"
-          prefetch
-          onClick={() => handleNavigation("/dashboard")}
-          aria-label="Harmony Med Spa — go to Overview"
-        >
-          <span
-            role="img"
-            aria-label="Harmony Med Spa"
-            style={{
-              display: "block",
-              width: 152,
-              aspectRatio: "337 / 97",
-              backgroundColor: "var(--brand-primary)",
-              WebkitMaskImage: "url(/images/logo.png)",
-              maskImage: "url(/images/logo.png)",
-              WebkitMaskRepeat: "no-repeat",
-              maskRepeat: "no-repeat",
-              WebkitMaskPosition: "left center",
-              maskPosition: "left center",
-              WebkitMaskSize: "contain",
-              maskSize: "contain",
-            }}
-          />
+      <div className={`mobile-safe-top ${sh.brand}`}>
+        <Link href="/dashboard" prefetch onClick={() => handleNavigation("/dashboard")} aria-label="Harmony Med Spa — go to Overview">
+          <span role="img" aria-label="Harmony Med Spa" className={sh.logo} />
         </Link>
-        {/* Close button — drawer only */}
-        <button
-          type="button"
-          className="ml-2 grid size-11 place-items-center rounded-xl xl:hidden"
-          onClick={onClose}
-          aria-label="Close menu"
-          style={{ color: "var(--text-muted)" }}
-        >
+        <span className={sh.ornament} aria-hidden="true"><b /><i /><b /></span>
+        <button type="button" className={`${sh.close} xl:hidden`} onClick={onClose} aria-label="Close menu">
           <X size={18} />
         </button>
       </div>
 
-      {/* Nav */}
-      <nav className="flex-1 px-3 py-5 space-y-0.5 overflow-y-auto">
-        {filteredNavItems.map(({ href, label, icon: Icon }) => {
-          const active = pathname === href || (href !== "/dashboard" && pathname.startsWith(href + "/"));
-          return (
-            <Link
-              key={href}
-              href={href}
-              prefetch
-              onMouseEnter={() => warmPage(href)}
-              onFocus={() => warmPage(href)}
-              onClick={() => handleNavigation(href)}
-              className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-150"
-              style={{
-                backgroundColor: active
-                  ? "var(--brand-primary-soft)"
-                  : "transparent",
-                color: active
-                  ? "var(--brand-primary-strong)"
-                  : "var(--text-muted)",
-                borderLeft: active
-                  ? "2px solid var(--brand-primary)"
-                  : "2px solid transparent",
-              }}
-            >
-              <Icon
-                size={17}
-                style={{
-                  color: active ? "var(--brand-primary)" : "var(--text-muted)",
-                }}
-              />
-              <span>{label}</span>
-            </Link>
-          );
-        })}
+      <nav className={sh.nav} aria-label="Main">
+        {visibleGroups.map((group, groupIndex) => (
+          <div key={group.label} className={sh.group} role="group" aria-labelledby={`nav-${group.label}`}>
+            <p id={`nav-${group.label}`} className={`${sh.groupLabel} ${sh.cascade}`} style={{ "--i": groupIndex * 4 } as CSSProperties}>{group.label}</p>
+            {group.items.map(({ href, label, icon: Icon }, itemIndex) => {
+              const active = pathname === href || (href !== "/dashboard" && pathname.startsWith(href + "/"));
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  prefetch
+                  aria-current={active ? "page" : undefined}
+                  onMouseEnter={() => warmPage(href)}
+                  onFocus={() => warmPage(href)}
+                  onClick={() => handleNavigation(href)}
+                  className={`${sh.item} ${sh.cascade} ${active ? sh.active : ""}`}
+                  style={{ "--i": groupIndex * 4 + itemIndex + 1 } as CSSProperties}
+                >
+                  <span className={sh.icon} aria-hidden="true"><Icon size={17} /></span>
+                  <span>{label}</span>
+                  <ChevronRight size={14} className={sh.chev} aria-hidden="true" />
+                </Link>
+              );
+            })}
+          </div>
+        ))}
       </nav>
 
-      <div
-        className="mobile-safe-bottom p-3"
-        style={{ borderTop: "1px solid var(--border-subtle)" }}
-      >
-        <div
-          className="rounded-xl border p-3"
-          style={{
-            backgroundColor: "var(--surface-1)",
-            borderColor: "var(--border-subtle)",
-          }}
-        >
-          <div className="flex items-center gap-3">
-            <div
-              className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl"
-              style={{
-                color: "var(--brand-primary)",
-                backgroundColor: "var(--brand-primary-soft)",
-              }}
-            >
-              <UserCircle size={18} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p
-                className="truncate text-xs font-bold"
-                style={{ color: "var(--text-primary)" }}
-              >
-                {displayName || <Skeleton className="h-3.5 w-28 rounded-full" />}
-              </p>
-              {role && (
-                <span
-                  className="mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
-                  style={{
-                    color: "var(--healthy)",
-                    backgroundColor: "var(--healthy-soft)",
-                  }}
-                >
-                  {formatRole(role)}
-                </span>
-              )}
-            </div>
+      <div className={`mobile-safe-bottom ${sh.footer}`}>
+        <div className={sh.user}>
+          <span className={sh.avatar} aria-hidden="true">{displayName ? initials(displayName) : ""}</span>
+          <div className="min-w-0 flex-1">
+            <p className={sh.userName}>{displayName || <Skeleton className="h-3.5 w-28 rounded-full" />}</p>
+            {role ? <span className={sh.role}>{formatRole(role)}</span> : null}
           </div>
           <button
             type="button"
-            onClick={() => {
-              onClose();
-              void signOut();
-            }}
-            className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold"
-            style={{
-              borderColor: "var(--border-subtle)",
-              color: "var(--brand-primary)",
-              backgroundColor: "var(--brand-primary-soft)",
-            }}
+            className={sh.signOut}
+            onClick={() => { onClose(); void signOut(); }}
+            aria-label="Sign out"
+            title="Sign out"
           >
-            <LogOut size={14} />
-            Sign out
+            <LogOut size={16} />
           </button>
         </div>
       </div>

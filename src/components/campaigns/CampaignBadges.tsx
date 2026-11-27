@@ -1,4 +1,14 @@
+import type { PillTone } from "@/components/ui/kit";
 import type { LeadCampaignSummary } from "@/lib/types/campaigns";
+
+/** Campaign/enrollment status → shared StatusPill tone. */
+export function campaignStatusTone(status: string): PillTone {
+  if (status === "Active") return "success";
+  if (status === "Completed") return "info";
+  if (status === "Stopped") return "danger";
+  if (status === "Paused") return "warning";
+  return "neutral";
+}
 
 function tone(status: string) {
   if (status === "Active")

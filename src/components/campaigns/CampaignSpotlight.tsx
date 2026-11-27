@@ -5,7 +5,7 @@ import { ArrowRight, CalendarClock, Check, Sparkles } from "lucide-react";
 import { BF_DESCRIPTION } from "@/lib/campaigns/card-model";
 import { countdown } from "@/lib/campaigns/paginate";
 import { BLACK_FRIDAY_NAME, BLACK_FRIDAY_PATH, SEND_STEPS, nextSend, type BlackFridayCampaignSummary } from "@/lib/black-friday/campaign";
-import { useCountUp } from "@/lib/campaigns/useCountUp";
+import { useCountUp } from "@/lib/hooks/useCountUp";
 import c from "./campaigns.module.css";
 
 const when = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric" }).format(new Date(iso));

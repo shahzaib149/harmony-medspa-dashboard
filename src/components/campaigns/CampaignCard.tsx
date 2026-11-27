@@ -3,34 +3,17 @@
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { ArrowRight, CircleAlert, Clock3, GitBranch, Gift, HeartHandshake, Mail, MessageSquare, RefreshCw, Sparkles, Zap } from "lucide-react";
-import { CampaignStatusBadge } from "@/components/campaigns/CampaignBadges";
+import { campaignStatusTone } from "@/components/campaigns/CampaignBadges";
+import { Button, ProgressRing, StatusPill } from "@/components/ui/kit";
 import { formatCampaignDate } from "@/lib/campaigns/campaign-date";
 import { relativeTime } from "@/lib/campaigns/paginate";
 import { usd, type CampaignCardModel, type CardIcon } from "@/lib/campaigns/card-model";
-import { useCountUp } from "@/lib/campaigns/useCountUp";
+import { useCountUp } from "@/lib/hooks/useCountUp";
 import c from "./campaigns.module.css";
 
 const ICONS: Record<CardIcon, ReactNode> = {
   zap: <Zap size={21} />, branch: <GitBranch size={21} />, sparkles: <Sparkles size={21} />, gift: <Gift size={21} />, heart: <HeartHandshake size={21} />,
 };
-
-export function LiveBadge() {
-  return <span className={c.statusLive}><span className={c.liveDot} aria-hidden="true" /> Active</span>;
-}
-
-function Ring({ percent, label }: { percent: number; label: string }) {
-  const r = 33;
-  const length = 2 * Math.PI * r;
-  return (
-    <div className={c.ring} role="img" aria-label={`${percent}% ${label}`}>
-      <svg viewBox="0 0 78 78" aria-hidden="true">
-        <circle cx="39" cy="39" r={r} fill="none" strokeWidth="6" className={c.ringTrack} />
-        <circle cx="39" cy="39" r={r} fill="none" strokeWidth="6" className={c.ringValue} strokeDasharray={length} strokeDashoffset={length * (1 - percent / 100)} />
-      </svg>
-      <span className={c.ringText}><b>{percent}%</b><span>{label}</span></span>
-    </div>
-  );
-}
 
 /** One campaign on /campaigns: accent strip, headline number with progress ring, three stats. */
 export default function CampaignCard({ model, index, now }: { model: CampaignCardModel; index: number; now: number }) {
@@ -47,7 +30,7 @@ export default function CampaignCard({ model, index, now }: { model: CampaignCar
             <p className={c.cardDesc}>{model.description}</p>
           </div>
         </div>
-        {model.status === "Active" ? <LiveBadge /> : <CampaignStatusBadge status={model.status} />}
+        <StatusPill tone={campaignStatusTone(model.status)} live={model.status === "Active"}>{model.status}</StatusPill>
       </div>
 
       <div className={c.chips}>
@@ -61,7 +44,7 @@ export default function CampaignCard({ model, index, now }: { model: CampaignCar
           <p className={c.headlineValue}>{shown}</p>
           <p className={c.headlineLabel}>{model.headline.label}</p>
         </div>
-        <Ring percent={model.ring.percent} label={model.ring.label} />
+        <ProgressRing percent={model.ring.percent} label={model.ring.label} />
       </div>
 
       <div className={c.stats}>
@@ -86,7 +69,7 @@ export function FailedCampaignCard({ name, index, onRetry, retrying }: { name: s
         <span className={c.cardIcon}><CircleAlert size={20} /></span>
         <p className={c.cardName}>{name}</p>
         <p className="text-sm text-[var(--text-muted)]">Couldn&apos;t load this campaign&apos;s numbers.</p>
-        <button type="button" className={c.btn} onClick={onRetry} disabled={retrying}><RefreshCw size={14} className={retrying ? "animate-spin" : ""} /> Try again</button>
+        <Button size="sm" onClick={onRetry} loading={retrying} icon={<RefreshCw size={14} />}>Try again</Button>
       </div>
     </div>
   );

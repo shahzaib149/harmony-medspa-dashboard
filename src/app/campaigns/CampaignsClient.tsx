@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { Activity, ArrowRight, CalendarClock, Gift, Megaphone, MessageSquare, RefreshCw, Search, SearchX, Sparkles, Users, Zap } from "lucide-react";
+import { Activity, ArrowRight, CalendarClock, Gift, Megaphone, MessageSquare, RefreshCw, SearchX, Sparkles, Users, Zap } from "lucide-react";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Button, ButtonLink, Card, EmptyState, PageHero, SearchField, SegmentedControl, StatCard } from "@/components/ui/kit";
 import CampaignCard, { FailedCampaignCard } from "@/components/campaigns/CampaignCard";
 import CampaignSpotlight from "@/components/campaigns/CampaignSpotlight";
 import c from "@/components/campaigns/campaigns.module.css";
@@ -11,7 +11,6 @@ import {
   blackFridayCard, giftCardCard, reactivationCard, reactivationStatus, registryCard, showSpotlight, statusCounts, type CampaignCardModel,
 } from "@/lib/campaigns/card-model";
 import { countdown, relativeTime } from "@/lib/campaigns/paginate";
-import { useCountUp } from "@/lib/campaigns/useCountUp";
 import { BLACK_FRIDAY_NAME, BLACK_FRIDAY_PATH, SEND_STEPS, nextSend } from "@/lib/black-friday/campaign";
 import { GIFT_BONUS_ENDS_AT, GIFT_BONUS_STARTS_AT, GIFT_CARDS_NAME } from "@/lib/gift-cards/campaign";
 import { DEFAULT_CAMPAIGN } from "@/lib/reactivation/model";
@@ -43,17 +42,6 @@ export function CampaignsSkeleton() {
 }
 
 type Item = { key: string; name: string; status: string; type: string; text: string; model: CampaignCardModel | null };
-
-function Kpi({ label, value, hint, icon, accent, index }: { label: string; value: number; hint: string; icon: ReactNode; accent: string; index: number }) {
-  const shown = Math.round(useCountUp(value)).toLocaleString("en-US");
-  return (
-    <div className={`${c.kpi} ${c.rise}`} style={{ "--accent": accent, "--i": index } as CSSProperties}>
-      <div className={c.kpiTop}><span className={c.kpiLabel}>{label}</span><span className={c.kpiIcon}>{icon}</span></div>
-      <p className={c.kpiValue}>{shown}</p>
-      <p className={c.kpiHint}>{hint}</p>
-    </div>
-  );
-}
 
 type LiveItem = { key: string; icon: ReactNode; accent: string; title: string; text: string };
 
@@ -133,9 +121,9 @@ export default function CampaignsClient({ initial }: { initial: CampaignsOvervie
   const running = items.filter((item) => item.status === "Active").length;
   const kpis = [
     { label: "Campaigns running", value: running, hint: `of ${TOTAL_CAMPAIGNS} campaigns`, icon: <Megaphone size={18} />, accent: "var(--brand-primary)" },
-    { label: "People in campaigns", value: registry.reduce((t, s) => t + s.totalLeads, 0) + (data.reactivation?.metrics.total ?? 0) + (data.blackFriday?.metrics.contacts ?? 0) + (data.giftCards?.metrics.requests ?? 0), hint: "leads, patients and Black Friday contacts", icon: <Users size={18} />, accent: "#4ecdc4" },
-    { label: "Messages sent", value: registry.reduce((t, s) => t + s.messagesSent, 0) + (data.reactivation?.metrics.email ?? 0) + (data.blackFriday?.metrics.messagesSent ?? 0) + (data.giftCards?.metrics.confirmations ?? 0), hint: "emails and texts, all campaigns", icon: <MessageSquare size={18} />, accent: "#b9786a" },
-    { label: "In progress now", value: registry.reduce((t, s) => t + s.activeLeads, 0) + (data.reactivation?.metrics.active ?? 0) + (data.giftCards?.metrics.open ?? 0), hint: "mid-sequence or awaiting follow-up", icon: <Activity size={18} />, accent: "#6f9a82" },
+    { label: "People in campaigns", value: registry.reduce((t, s) => t + s.totalLeads, 0) + (data.reactivation?.metrics.total ?? 0) + (data.blackFriday?.metrics.contacts ?? 0) + (data.giftCards?.metrics.requests ?? 0), hint: "leads, patients and Black Friday contacts", icon: <Users size={18} />, accent: "var(--accent-teal)" },
+    { label: "Messages sent", value: registry.reduce((t, s) => t + s.messagesSent, 0) + (data.reactivation?.metrics.email ?? 0) + (data.blackFriday?.metrics.messagesSent ?? 0) + (data.giftCards?.metrics.confirmations ?? 0), hint: "emails and texts, all campaigns", icon: <MessageSquare size={18} />, accent: "var(--accent-rose)" },
+    { label: "In progress now", value: registry.reduce((t, s) => t + s.activeLeads, 0) + (data.reactivation?.metrics.active ?? 0) + (data.giftCards?.metrics.open ?? 0), hint: "mid-sequence or awaiting follow-up", icon: <Activity size={18} />, accent: "var(--accent-sage)" },
   ];
 
   const next = data.blackFriday ? nextSend(data.blackFriday.steps, new Date(now)) : null;
@@ -152,47 +140,27 @@ export default function CampaignsClient({ initial }: { initial: CampaignsOvervie
 
   return (
     <div className={c.page}>
-      <section className={`${c.hero} ${c.rise}`} aria-labelledby="campaigns-title">
-        <span className={`${c.orb} ${c.orbA}`} aria-hidden="true" /><span className={`${c.orb} ${c.orbB}`} aria-hidden="true" /><span className={`${c.orb} ${c.orbC}`} aria-hidden="true" />
-        <span className={c.grain} aria-hidden="true" />
-        <div className={c.heroGrid}>
-          <div>
-            <span className={c.eyebrow}>Growth automations</span>
-            <h1 id="campaigns-title" className={`${c.heroTitle} font-serif`}>Campaign <em>command center</em></h1>
-            <p className={c.heroText}>
-              {running} of {TOTAL_CAMPAIGNS} campaigns running.{next ? ` Next Black Friday send (${SEND_STEPS.find((s) => s.id === next.step.id)?.label.toLowerCase()}) goes out ${countdown(Date.parse(next.at), now)}.` : ""} Every lead, patient and message in one place.
-            </p>
-            <div className={c.heroActions}>
-              {spotlight ? <Link href={BLACK_FRIDAY_PATH} prefetch className={c.btnGold}><Sparkles size={15} /> Black Friday workspace <ArrowRight size={15} /></Link> : null}
-              <button type="button" className={c.btn} onClick={() => void refresh()} disabled={refreshing}><RefreshCw size={15} className={refreshing ? "animate-spin" : ""} /> {refreshing ? "Refreshing…" : "Refresh"}</button>
-            </div>
-          </div>
-          <LiveNow items={live} />
-        </div>
-      </section>
+      <PageHero
+        id="campaigns-title"
+        eyebrow="Growth automations"
+        title={<>Campaign <em>command center</em></>}
+        text={<>{running} of {TOTAL_CAMPAIGNS} campaigns running.{next ? ` Next Black Friday send (${SEND_STEPS.find((s) => s.id === next.step.id)?.label.toLowerCase()}) goes out ${countdown(Date.parse(next.at), now)}.` : ""} Every lead, patient and message in one place.</>}
+        actions={<>
+          {spotlight ? <ButtonLink href={BLACK_FRIDAY_PATH} variant="primary" icon={<Sparkles size={15} />}>Black Friday workspace <ArrowRight size={15} /></ButtonLink> : null}
+          <Button onClick={() => void refresh()} loading={refreshing} icon={<RefreshCw size={15} />}>{refreshing ? "Refreshing…" : "Refresh"}</Button>
+        </>}
+        aside={<LiveNow items={live} />}
+      />
 
       <section className={c.kpis} aria-label="Campaign totals">
-        {kpis.map((kpi, i) => <Kpi key={kpi.label} {...kpi} index={i + 1} />)}
+        {kpis.map((kpi, i) => <StatCard key={kpi.label} {...kpi} index={i + 1} />)}
       </section>
 
-      <div className={`${c.toolbar} ${c.rise}`} style={{ "--i": 4 } as CSSProperties}>
-        <label className={c.search}>
-          <Search size={16} />
-          <input aria-label="Search campaigns" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search campaigns" />
-        </label>
-        <div className={c.pills} role="group" aria-label="Filter by status">
-          {statusPills.map((s) => (
-            <button key={s} type="button" aria-pressed={status === s} className={`${c.pill} ${status === s ? c.pillActive : ""}`} onClick={() => setStatus(s)}>
-              {s} <span className={c.pillCount}>{counts[s] ?? 0}</span>
-            </button>
-          ))}
-        </div>
-        <div className={c.pills} role="group" aria-label="Filter by type">
-          {TYPES.map(([value, label]) => (
-            <button key={value} type="button" aria-pressed={type === value} className={`${c.pill} ${type === value ? c.pillActive : ""}`} onClick={() => setType(value)}>{label}</button>
-          ))}
-        </div>
-      </div>
+      <Card padded={false} index={4} className={c.toolbar}>
+        <SearchField label="Search campaigns" value={query} onChange={setQuery} />
+        <SegmentedControl label="Filter by status" value={status} onChange={setStatus} options={statusPills.map((s) => ({ value: s, label: s, count: counts[s] ?? 0 }))} />
+        <SegmentedControl label="Filter by type" value={type} onChange={setType} options={TYPES.map(([value, label]) => ({ value, label }))} />
+      </Card>
 
       {spotlightVisible && spotlight ? <CampaignSpotlight data={spotlight} now={now} /> : null}
 
@@ -207,12 +175,12 @@ export default function CampaignsClient({ initial }: { initial: CampaignsOvervie
           ))}
         </div>
       ) : !spotlightVisible ? (
-        <div className={c.empty}>
-          <span className={c.emptyIcon}><SearchX size={24} /></span>
-          <p className={`${c.emptyTitle} font-serif`}>No campaigns match</p>
-          <p className={c.emptyText}>Try another search, or show every campaign.</p>
-          {filtering ? <button type="button" className={c.btn} onClick={() => { setQuery(""); setStatus("All"); setType("All"); }}>Clear filters</button> : null}
-        </div>
+        <EmptyState
+          icon={<SearchX size={24} />}
+          title="No campaigns match"
+          text="Try another search, or show every campaign."
+          action={filtering ? <Button onClick={() => { setQuery(""); setStatus("All"); setType("All"); }}>Clear filters</Button> : null}
+        />
       ) : null}
     </div>
   );

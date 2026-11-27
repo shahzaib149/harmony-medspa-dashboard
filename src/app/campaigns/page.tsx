@@ -14,7 +14,7 @@ async function CampaignsData() {
 export default async function CampaignsPage() {
   await requirePageAuth({ next: "/campaigns" });
   return (
-    <DashboardLayout title="Campaigns" subtitle="Manage automated lead follow-up, performance, and enrollment.">
+    <DashboardLayout title="Campaigns" subtitle="Manage automated lead follow-up, performance, and enrollment." titleInPage>
       <Suspense fallback={<CampaignsSkeleton />}>
         <CampaignsData />
       </Suspense>

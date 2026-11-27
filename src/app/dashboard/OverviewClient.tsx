@@ -7,23 +7,28 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
-  Clock3,
-  ContactRound,
-  Database,
+  ChevronDown,
   ExternalLink,
-  MessageCircleReply,
   RefreshCw,
   Send,
-  ShieldCheck,
   TrendingUp,
-  UserCheck,
   Users,
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import DashboardLayout from "@/components/layout/DashboardLayout";
-import Sparkline from "@/components/overview/Sparkline";
+import {
+  ActivityInsight,
+  ChannelStrip,
+  LeadJourney,
+  MetricExplorer,
+  SourcesInsight,
+  TimingInsight,
+  TodayCard,
+  type ExplorerMetric,
+} from "@/components/overview/OverviewV3";
+import ov from "@/components/overview/overview.module.css";
 import LeadExportButtons from "@/components/leads/LeadExportButtons";
 import { getCachedData, setCachedData } from "@/lib/dashboard-data-cache";
 import { useAuth } from "@/contexts/AuthContext";
@@ -32,13 +37,9 @@ import type {
   CampaignHealth,
   ClinicMetric,
   FailedSmsAlert,
-  LeadFunnelStage,
-  LeadTrendPoint,
   NurtureJourneyStep,
-  OverviewMetric,
   OverviewPeriodKey,
   OverviewResponse,
-  RecentActivityItem,
 } from "@/lib/overview-types";
 import DateRangeFilter from "@/components/ui/DateRangeFilter";
 import {
@@ -53,10 +54,6 @@ const ChartFallback = ({ height = 300 }: { height?: number }) => (
   <div className="w-full animate-pulse rounded-xl bg-[var(--surface-2)]" style={{ height }} />
 );
 
-const GrowthTrendChart = dynamic(
-  () => import("@/components/overview/OverviewCharts").then((m) => m.GrowthTrendChart),
-  { ssr: false, loading: () => <ChartFallback height={340} /> },
-);
 const LeadSourceChart = dynamic(
   () => import("@/components/overview/OverviewCharts").then((m) => m.LeadSourceChart),
   { ssr: false, loading: () => <ChartFallback height={220} /> },
@@ -265,9 +262,10 @@ export default function OverviewClient({ initialRange = "range=30d" }: { initial
 
   return (
     <DashboardLayout
-      title="Growth Command Center"
+      title="Overview"
       subtitle="Live patient-growth analytics"
       actions={headerActions}
+      titleInPage
     >
       {loading && !data ? (
         <OverviewSkeleton />
@@ -298,53 +296,46 @@ function OverviewContent({
   const [failureReviewOpen, setFailureReviewOpen] = useState(false);
   const activityNow = Date.parse(data.period.to);
   const trend = data.leadTrend;
-  const seriesFrom = (pick: (p: LeadTrendPoint) => number) => trend.map(pick);
-
   const s = data.leadSummary;
-  const kpis: Array<{
-    label: string;
-    metric: OverviewMetric;
-    display: string;
-    icon: LucideIcon;
-    tone: "brand" | "teal" | "blue";
-    series?: number[];
-    seriesColor?: string;
-    invert?: boolean;
-    note?: { label: string; href: string };
-  }> = [
+  // "Today" in clinic time (America/New_York), as YYYY-MM-DD.
+  const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+  const latestDay = trend.find((p) => p.date.slice(0, 10) === todayKey) ?? trend[trend.length - 1];
+
+  const metrics: ExplorerMetric[] = [
     {
-      label: "Total leads",
-      metric: s.total,
-      display: integer.format(s.total.value ?? 0),
-      icon: Users,
-      tone: "brand",
-      series: seriesFrom((p) => p.leads),
-      seriesColor: "var(--chart-leads)",
+      key: "leads", label: "Total leads", display: integer.format(s.total.value ?? 0), metric: s.total, color: "var(--brand-primary)",
+      series: trend.map((p) => p.leads),
       note: s.notALead?.value ? { label: `+${integer.format(s.notALead.value)} not a lead`, href: "/leads?view=all&leadType=not-lead" } : undefined,
     },
-    { label: "Contacted", metric: s.contacted, display: integer.format(s.contacted.value ?? 0), icon: ContactRound, tone: "teal", series: seriesFrom((p) => p.contacted), seriesColor: "var(--chart-6)" },
-    { label: "Replied", metric: s.replied, display: integer.format(s.replied.value ?? 0), icon: MessageCircleReply, tone: "blue", series: seriesFrom((p) => p.replied), seriesColor: "var(--chart-replied)" },
-    { label: "Booked", metric: s.booked, display: integer.format(s.booked.value ?? 0), icon: UserCheck, tone: "teal", series: seriesFrom((p) => p.booked), seriesColor: "var(--chart-booked)" },
-    { label: "Booking conversion", metric: s.bookingRate, display: s.bookingRate.value === null ? "—" : `${s.bookingRate.value}%`, icon: TrendingUp, tone: "brand" },
-    { label: "Avg speed-to-lead", metric: s.averageSpeedSeconds, display: formatSpeed(s.averageSpeedSeconds.value), icon: Clock3, tone: "blue", invert: true },
+    { key: "contacted", label: "Contacted", display: integer.format(s.contacted.value ?? 0), metric: s.contacted, color: "var(--accent-sage)", series: trend.map((p) => p.contacted) },
+    { key: "replied", label: "Replied", display: integer.format(s.replied.value ?? 0), metric: s.replied, color: "var(--chart-3)", series: trend.map((p) => p.replied) },
+    { key: "booked", label: "Booked", display: integer.format(s.booked.value ?? 0), metric: s.booked, color: "var(--accent-teal)", series: trend.map((p) => p.booked) },
+    {
+      key: "rate", label: "Booking rate", display: s.bookingRate.value === null ? "—" : `${s.bookingRate.value}%`, metric: s.bookingRate, color: "var(--brand-primary)", unit: "percent",
+      // Daily booked ÷ new leads; days without leads are gaps, not zeros.
+      series: trend.map((p) => (p.leads ? Math.round((p.booked / p.leads) * 100) : null)),
+    },
+    {
+      key: "speed", label: "Speed-to-lead", display: formatSpeed(s.averageSpeedSeconds.value), metric: s.averageSpeedSeconds, color: "var(--accent-rose)", invert: true,
+      emptyNote: `Speed-to-lead is tracked as a period average (${formatSpeed(s.averageSpeedSeconds.value)}), not per day.`,
+    },
   ];
 
   return (
-    <div className={`mx-auto max-w-[1600px] transition-opacity ${refreshing ? "opacity-70" : "opacity-100"}`} aria-busy={refreshing}>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div className={`${ov.page} mx-auto max-w-[1600px] transition-opacity ${refreshing ? "opacity-70" : "opacity-100"}`} aria-busy={refreshing}>
+      <section className={`${ov.head} ${ov.reveal}`} aria-labelledby="overview-title">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[var(--brand-primary)]">Growth pulse</p>
-          <h2 className="overview-display mt-1 text-xl font-semibold text-[var(--text-primary)] sm:text-2xl">
-            Patient growth at a glance
-          </h2>
+          <span className={ov.eyebrow}>Growth pulse · {data.period.label}</span>
+          <h1 id="overview-title" className={ov.title}>Growth <em>overview</em></h1>
         </div>
-        <span className="text-xs text-[var(--text-muted)]">
-          {data.period.label} · through {formatDateTime(data.period.to)}
-        </span>
-      </div>
+        <div className={ov.headMeta}>
+          <span>Through {formatDateTime(data.period.to)}</span>
+          <LeadExportButtons />
+        </div>
+      </section>
 
       {refreshError && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] px-4 py-3 text-sm text-[var(--warning-text)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] px-4 py-3 text-sm text-[var(--warning-text)]">
           <span>{refreshError} Existing analytics are still shown.</span>
           <button onClick={onRetry} className="min-h-9 rounded-lg px-3 font-semibold hover:bg-black/5 dark:hover:bg-white/5">
             Retry
@@ -352,94 +343,104 @@ function OverviewContent({
         </div>
       )}
 
-      {/* KPI strip */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        {kpis.map((item) => (
-          <KpiCard key={item.label} {...item} previousLabel={data.period.previousLabel} />
-        ))}
-      </div>
-
-      <div className="mt-4"><LeadExportButtons /></div>
-
-      {/* Analytical grid */}
-      <div className="mt-4 grid grid-cols-12 gap-4">
-        {/* Attention — first on mobile, tucked right on desktop */}
-        <Panel title="Attention required" eyebrow="Daily operations" icon={AlertTriangle} className="order-1 col-span-12 lg:order-none lg:col-span-6 xl:col-span-4">
-          {data.errors.leads || data.errors.campaigns || data.errors.delivery ? (
-            <SectionError message={data.errors.leads || data.errors.campaigns || data.errors.delivery!} onRetry={onRetry} />
+      <div className={ov.layout}>
+        <div className={ov.mainCol}>
+          {data.errors.leads ? (
+            <div className={`${ov.card} ${ov.panel}`}><SectionError message={data.errors.leads} onRetry={onRetry} /></div>
           ) : (
-            <AttentionPanel
-              items={data.attentionItems}
-              reviewedSmsCount={data.reviewedSmsCount}
-              onReviewFailure={() => setFailureReviewOpen(true)}
-            />
+            <MetricExplorer metrics={metrics} trend={trend} previousLabel={data.period.previousLabel} periodLabel={data.period.label} />
           )}
-        </Panel>
 
-        {/* Growth trend — hero, above the fold */}
-        <Panel
-          title="Patient growth trend"
-          eyebrow={`New, replied and booked leads · ${data.period.label}`}
-          icon={TrendingUp}
-          className="order-2 col-span-12 lg:col-span-8 xl:col-span-8"
-          error={data.errors.leads}
-          onRetry={onRetry}
-        >
-          <GrowthTrendChart data={trend} />
-        </Panel>
+          <section className={`${ov.card} ${ov.panel} ${ov.reveal}`} style={{ "--i": 2 } as CSSProperties} aria-labelledby="journey-title">
+            <div className={ov.panelHead}>
+              <div>
+                <h2 id="journey-title" className={ov.panelTitle}>Lead <em>journey</em></h2>
+                <p className={ov.panelSub}>How {integer.format(data.leadFunnel[0]?.count ?? 0)} new leads moved through each stage</p>
+              </div>
+              <Link href="/leads" className={ov.link}>Open leads <ArrowRight size={14} /></Link>
+            </div>
+            {data.errors.leads ? <SectionError message={data.errors.leads} onRetry={onRetry} /> : <LeadJourney stages={data.leadFunnel} />}
+          </section>
+        </div>
 
-        {/* Conversion funnel */}
-        <Panel title="Lead conversion funnel" eyebrow="Where leads advance or stall" icon={TrendingUp} className="order-3 col-span-12 lg:col-span-6 xl:col-span-4" error={data.errors.leads} onRetry={onRetry}>
-          <VisualFunnel stages={data.leadFunnel} previousLabel="previous stage" />
-        </Panel>
-
-        {/* Lead sources */}
-        <Panel title="Lead source performance" eyebrow="Acquisition quality" icon={Users} className="order-6 col-span-12 lg:col-span-6 xl:col-span-4" error={data.errors.leads} onRetry={onRetry}>
-          <LeadSourceSection sources={data.sourcePerformance} periodLabel={data.period.label} />
-        </Panel>
-
-        {/* Campaign journey */}
-        <Panel title="Campaign journey" eyebrow="14-Day Nurture distribution" icon={Zap} className="order-4 col-span-12 lg:col-span-6 xl:col-span-4" error={data.errors.campaigns} onRetry={onRetry}>
-          <CampaignJourney journey={data.nurtureJourney} campaigns={data.campaignHealth} deliveryError={data.errors.delivery} />
-        </Panel>
-
-        {/* Delivery health */}
-        <Panel title="Message delivery health" eyebrow={data.period.label} icon={Send} className="order-5 col-span-12 lg:col-span-6 xl:col-span-4" error={data.errors.delivery} onRetry={onRetry}>
-          <DeliverySection delivery={data.deliveryHealth} />
-        </Panel>
-
-        {/* Clinic metrics */}
-        <Panel title="Visits & new patients" eyebrow="Recorded clinic totals" icon={Activity} className="order-7 col-span-12 lg:col-span-6 xl:col-span-4" error={data.errors.clinic} onRetry={onRetry}>
-          <ClinicSection metrics={data.clinicMetrics} />
-        </Panel>
-
-        {/* Google Ads */}
-        <Panel title="Google Ads performance" eyebrow={data.period.label} icon={TrendingUp} className="order-8 col-span-12 lg:col-span-6 xl:col-span-4" error={data.errors.googleAds} onRetry={onRetry}>
-          <GoogleAdsSection summary={data.googleAdsSummary} />
-        </Panel>
-
-        {/* Activity heatmap */}
-        <Panel title="Operational activity" eyebrow="Leads, campaigns and messages by day" icon={Activity} className="order-9 col-span-12 lg:col-span-6 xl:col-span-8">
-          <ActivityHeatmap days={data.activityByDay} />
-        </Panel>
-
-        {/* Recent activity — secondary */}
-        <Panel
-          title="Recent activity"
-          eyebrow="Latest meaningful changes"
-          icon={Database}
-          className="order-10 col-span-12 xl:col-span-4"
-          action={
-            data.canViewAuditLog ? (
-              <Link href="/audit-log" className="panel-link">
-                View Audit Log <ArrowRight size={14} />
-              </Link>
-            ) : null
-          }
-        >
-          <RecentActivityFeed items={data.recentActivity} now={activityNow} />
-        </Panel>
+        <aside className={ov.rail} aria-label="Today">
+          <TodayCard trend={trend} todayKey={todayKey} />
+          <section className={`${ov.card} ${ov.panel} ${ov.reveal}`} style={{ "--i": 3 } as CSSProperties} aria-labelledby="attention-title">
+            <div className={ov.panelHead}>
+              <div>
+                <h2 id="attention-title" className={ov.panelTitle}>Attention required</h2>
+                <p className={ov.panelSub}>Most urgent first</p>
+              </div>
+            </div>
+            {data.errors.leads || data.errors.campaigns || data.errors.delivery ? (
+              <SectionError message={data.errors.leads || data.errors.campaigns || data.errors.delivery!} onRetry={onRetry} />
+            ) : (
+              <AttentionPanel
+                items={data.attentionItems}
+                reviewedSmsCount={data.reviewedSmsCount}
+                onReviewFailure={() => setFailureReviewOpen(true)}
+              />
+            )}
+          </section>
+        </aside>
       </div>
+
+      <section className={`${ov.insights} ${ov.reveal}`} style={{ "--i": 4 } as CSSProperties} aria-labelledby="insights-title">
+        <header className={ov.insHead}>
+          <div>
+            <span className={ov.eyebrow}>Insights · {data.period.label}</span>
+            <h2 id="insights-title" className={ov.insTitle}>What&apos;s driving <em>growth</em></h2>
+          </div>
+        </header>
+        <div className={ov.insCols}>
+          <article className={ov.insCol}>
+            {data.errors.leads ? <SectionError message={data.errors.leads} onRetry={onRetry} /> : <SourcesInsight sources={data.sourcePerformance} />}
+          </article>
+          <article className={ov.insCol}>
+            <TimingInsight trend={trend} />
+          </article>
+          <article className={ov.insCol}>
+            <ActivityInsight
+              items={data.recentActivity}
+              now={activityNow}
+              todayLeads={latestDay?.leads ?? 0}
+              todayBooked={latestDay?.booked ?? 0}
+              canViewAuditLog={data.canViewAuditLog}
+            />
+          </article>
+        </div>
+        <ChannelStrip ads={data.errors.googleAds ? null : data.googleAdsSummary} delivery={data.deliveryHealth} journey={data.nurtureJourney} />
+      </section>
+
+      <details className={ov.more}>
+        <summary>
+          <span>
+            <span className={ov.eyebrow}>Details</span>
+            <span className={ov.panelTitle} style={{ display: "block", marginTop: 6 }}>More detail</span>
+          </span>
+          <span className={ov.moreHint}>Sources table, campaigns, delivery, clinic, ads and activity <ChevronDown size={16} aria-hidden="true" /></span>
+        </summary>
+        <div className={ov.moreGrid}>
+          <Panel title="Lead source performance" eyebrow="Acquisition quality" icon={Users} error={data.errors.leads} onRetry={onRetry}>
+            <LeadSourceSection sources={data.sourcePerformance} periodLabel={data.period.label} />
+          </Panel>
+          <Panel title="Campaign journey" eyebrow="14-Day Nurture distribution" icon={Zap} error={data.errors.campaigns} onRetry={onRetry}>
+            <CampaignJourney journey={data.nurtureJourney} campaigns={data.campaignHealth} deliveryError={data.errors.delivery} />
+          </Panel>
+          <Panel title="Message delivery health" eyebrow={data.period.label} icon={Send} error={data.errors.delivery} onRetry={onRetry}>
+            <DeliverySection delivery={data.deliveryHealth} />
+          </Panel>
+          <Panel title="Google Ads performance" eyebrow={data.period.label} icon={TrendingUp} error={data.errors.googleAds} onRetry={onRetry}>
+            <GoogleAdsSection summary={data.googleAdsSummary} />
+          </Panel>
+          <Panel title="Visits & new patients" eyebrow="Recorded clinic totals" icon={Activity} error={data.errors.clinic} onRetry={onRetry}>
+            <ClinicSection metrics={data.clinicMetrics} />
+          </Panel>
+          <Panel title="Operational activity" eyebrow="Leads, campaigns and messages by day" icon={Activity}>
+            <ActivityHeatmap days={data.activityByDay} />
+          </Panel>
+        </div>
+      </details>
 
       <FailedSmsReviewModal
         open={failureReviewOpen}
@@ -448,69 +449,6 @@ function OverviewContent({
         onReviewed={onReviewFailedSms}
       />
     </div>
-  );
-}
-
-/* ── KPI card ─────────────────────────────────────────────────────────────── */
-
-function KpiCard({
-  label,
-  display,
-  metric,
-  icon: Icon,
-  tone,
-  series,
-  seriesColor,
-  previousLabel,
-  invert = false,
-  note,
-}: {
-  label: string;
-  display: string;
-  metric: OverviewMetric;
-  icon: LucideIcon;
-  tone: "brand" | "teal" | "blue";
-  series?: number[];
-  seriesColor?: string;
-  previousLabel: string;
-  invert?: boolean;
-  note?: { label: string; href: string };
-}) {
-  const change = metric.changePercent;
-  const good = change !== null && change !== undefined && (invert ? change <= 0 : change >= 0);
-  return (
-    <article className="flex min-w-0 flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-3.5 shadow-[var(--shadow-soft)]">
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-[10px] font-bold uppercase leading-4 tracking-[0.1em] text-[var(--text-muted)]">{label}</p>
-        <span className={`overview-kpi-icon overview-kpi-icon--${tone}`} aria-hidden="true">
-          <Icon size={14} />
-        </span>
-      </div>
-      <p className="mt-2 text-2xl font-semibold leading-none tracking-[-0.035em] text-[var(--text-primary)] tabular-nums">
-        {display}
-      </p>
-      {note && (
-        <a
-          href={note.href}
-          className="mt-1 w-fit text-[11px] font-semibold text-[var(--text-muted)] underline-offset-2 hover:text-[var(--text-primary)] hover:underline"
-          title="Solicitors, spam, appointment changes and other non-leads. Not counted in lead metrics."
-        >
-          {note.label}
-        </a>
-      )}
-      <div className="mt-2 flex-1">
-        {series && series.some((v) => v > 0) ? (
-          <Sparkline values={series} color={seriesColor} />
-        ) : null}
-      </div>
-      {change !== undefined && change !== null ? (
-        <p className={`mt-1.5 text-[11px] font-semibold tabular-nums ${good ? "text-[var(--healthy)]" : "text-[var(--danger)]"}`}>
-          {change >= 0 ? "↑" : "↓"} {Math.abs(change)}% <span className="font-normal text-[var(--text-muted)]">vs {previousLabel}</span>
-        </p>
-      ) : (
-        <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">No prior comparison</p>
-      )}
-    </article>
   );
 }
 
@@ -551,44 +489,6 @@ function Panel({
       </div>
       <div className="flex-1 p-4 sm:p-5">{error ? <SectionError message={error} onRetry={onRetry} /> : children}</div>
     </section>
-  );
-}
-
-/* ── Lead conversion funnel — real horizontal bars ────────────────────────── */
-
-const FUNNEL_COLORS = ["var(--chart-leads)", "var(--chart-6)", "var(--chart-replied)", "var(--chart-booked)"];
-
-function VisualFunnel({ stages, previousLabel }: { stages: LeadFunnelStage[]; previousLabel: string }) {
-  if (!stages.length) {
-    return <CompactEmpty icon={TrendingUp} title="No funnel data yet" detail="Lead stages appear once records arrive." />;
-  }
-  const first = stages[0]?.count ?? 0;
-  return (
-    <div className="flex h-full flex-col justify-between gap-4" role="list" aria-label="Lead conversion stages">
-      {stages.map((stage, index) => {
-        const width = first ? Math.max(2, Math.round((stage.count / first) * 100)) : 0;
-        return (
-          <div key={stage.key} role="listitem">
-            <div className="flex items-baseline justify-between gap-3">
-              <span className="text-xs font-bold uppercase tracking-[0.08em] text-[var(--text-secondary)]">{stage.label}</span>
-              <span className="flex items-baseline gap-2">
-                <span className="text-xl font-semibold tabular-nums text-[var(--text-primary)]">{integer.format(stage.count)}</span>
-                <span className="text-[11px] text-[var(--text-muted)]">{stage.percentOfFirst}%</span>
-              </span>
-            </div>
-            <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-[var(--surface-2)]">
-              <div className="h-full rounded-full transition-all" style={{ width: `${width}%`, background: FUNNEL_COLORS[index] }} />
-            </div>
-            {index > 0 && (
-              <p className="mt-1 text-[11px] leading-4 text-[var(--text-muted)]">
-                {stage.conversionFromPrevious === null ? `No ${previousLabel} volume` : `${stage.conversionFromPrevious}% advanced`}
-                {stage.dropOffFromPrevious ? ` · ${integer.format(stage.dropOffFromPrevious)} drop-off` : ""}
-              </p>
-            )}
-          </div>
-        );
-      })}
-    </div>
   );
 }
 
@@ -1273,55 +1173,6 @@ function ReviewField({ label, value, full = false }: { label: string; value: str
     </div>
   );
 }
-
-/* ── Recent activity ──────────────────────────────────────────────────────── */
-
-const activityIcons: Record<RecentActivityItem["category"], LucideIcon> = {
-  lead: Users,
-  campaign: Zap,
-  message: Send,
-  clinic: Activity,
-  audit: ShieldCheck,
-};
-
-function RecentActivityFeed({ items, now }: { items: RecentActivityItem[]; now: number }) {
-  if (!items.length) {
-    return <CompactEmpty icon={Database} title="No recent activity" detail="Lead, campaign and message updates appear here." />;
-  }
-  return (
-    <ol className="space-y-1">
-      {items.slice(0, 6).map((item) => {
-        const Icon = activityIcons[item.category];
-        const body = (
-          <>
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)] text-[var(--brand-primary)]">
-              <Icon size={14} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-medium leading-5 text-[var(--text-primary)]">{item.title}</p>
-              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-[var(--text-muted)]">
-                <span className="truncate">{item.actor}</span>
-                <span aria-hidden="true">·</span>
-                <time dateTime={item.occurredAt}>{formatRelative(item.occurredAt, now)}</time>
-              </p>
-            </div>
-          </>
-        );
-        return (
-          <li key={item.id}>
-            {item.href ? (
-              <Link href={item.href} className="flex items-center gap-3 rounded-xl p-1.5 transition-colors hover:bg-[var(--surface-hover)]">{body}</Link>
-            ) : (
-              <div className="flex items-center gap-3 p-1.5">{body}</div>
-            )}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-/* ── Shared states ────────────────────────────────────────────────────────── */
 
 function CompactEmpty({
   icon: Icon,

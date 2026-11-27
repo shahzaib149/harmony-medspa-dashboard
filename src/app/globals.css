@@ -68,6 +68,28 @@
   --chart-email: #376f91;
   --chart-warning: #a84442;
   --chart-success: #1e766f;
+  --accent-teal: #2f9a92;
+  --accent-rose: #a9695c;
+  --accent-sage: #5f8a72;
+  --elev-1: 0 1px 2px rgba(43, 52, 47, 0.06);
+  --elev-2: var(--shadow-card);
+  --elev-3: 0 22px 44px -26px rgba(43, 52, 47, 0.38);
+
+  /* Redesign foundation tokens (shape, motion, type, accents). */
+  --font-display: var(--font-fraunces), "Iowan Old Style", Georgia, serif;
+  --r-control: 12px;
+  --r-card: 20px;
+  --r-panel: 24px;
+  --r-hero: 28px;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-fast: 150ms;
+  --dur-base: 220ms;
+  --dur-slow: 600ms;
+  --accent-gold: var(--brand-primary);
+  --band-text: #fbf6ea;
+  --band-muted: rgba(251, 246, 234, 0.72);
+  --band-accent: #e9c478;
+  --band-bg: linear-gradient(135deg, #241b12 0%, #3b2b17 55%, #4d3a1f 100%);
 }
 
 [data-theme="dark"] {
@@ -137,9 +159,16 @@
   --chart-email: #79aac7;
   --chart-warning: #e07d78;
   --chart-success: #5abbb2;
+  --accent-teal: #4ecdc4;
+  --accent-rose: #c98a7c;
+  --accent-sage: #84b398;
+  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --elev-2: var(--shadow-card);
+  --elev-3: 0 24px 48px -24px rgba(0, 0, 0, 0.7);
 }
 
 @theme inline {
+  --font-serif: var(--font-display);
   --color-primary-dark: var(--background-subtle);
   --color-primary-gold: var(--brand-primary);
   --color-bg: var(--background);
@@ -211,7 +240,7 @@ button,
 }
 
 .overview-display {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--font-display);
   letter-spacing: -0.025em;
 }
 
