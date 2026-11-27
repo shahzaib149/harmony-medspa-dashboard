@@ -4,6 +4,7 @@
 // details modal. Used by the Leads page and the campaign workspaces.
 
 
+import lx from "./leads.module.css";
 import { Skeleton } from "@/components/ui/Skeleton";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -275,29 +276,10 @@ export function StatusPill({ status }: { status: string }) {
 
 export function DeliveryPill({ label, value }: { label: string; value: string }) {
   const sent = isSent(value);
-  const color = sent
-    ? "var(--success-text)"
-    : value
-      ? "var(--warning-text)"
-      : DIM;
+  const dot = sent ? "var(--success)" : value ? "var(--danger)" : "var(--border-strong)";
   return (
-    <span
-      aria-label={`${label}: ${value || "not sent"}`}
-      className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold"
-      style={{
-        color,
-        backgroundColor: sent
-          ? "var(--success-bg)"
-          : value
-            ? "var(--warning-bg)"
-            : "var(--surface-2)"
-      }}
-    >
-      <span
-        className="h-1.5 w-1.5 rounded-full"
-        style={{ backgroundColor: color }}
-      />
-      {label} {value || "-"}
+    <span aria-label={`${label}: ${value || "not sent"}`} className={lx.dlv} style={{ "--dot": dot, color: value && !sent ? "var(--danger-text)" : undefined } as React.CSSProperties}>
+      {label} {value || "—"}
     </span>
   );
 }
@@ -503,7 +485,7 @@ export function ClassificationCard({
       </div>
 
       {canUpdate && (
-        <div className="flex flex-col gap-2 border-t p-4 pl-5 sm:flex-row sm:items-center sm:justify-between" style={{ borderColor: BORDER_SOFT, backgroundColor: "var(--surface-2)" }}>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t p-4 pl-5" style={{ borderColor: BORDER_SOFT, backgroundColor: "var(--surface-2)" }}>
           {real ? (
             <>
               <p className="text-xs" style={{ color: MUTED }}>
@@ -527,7 +509,7 @@ export function ClassificationCard({
                   type="button"
                   disabled={saving}
                   onClick={() => onReclassify(notLeadType)}
-                  className="inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-xs font-bold disabled:cursor-wait disabled:opacity-60"
+                  className="inline-flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border px-3 text-xs font-bold disabled:cursor-wait disabled:opacity-60"
                   style={{ color: TEXT, borderColor: BORDER, backgroundColor: CARD }}
                 >
                   {saving && <Loader2 size={13} className="animate-spin" />}
@@ -600,7 +582,7 @@ export function SelectControl({
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-10 w-full appearance-none rounded-xl border px-3 pr-8 text-xs font-semibold"
+        className={`w-full appearance-none border ${lx.pillSelect} ${value === "all" || value === "" ? lx.pillIdle : lx.pillSet}`}
         style={{ backgroundColor: CARD, borderColor: BORDER, color: TEXT }}
         aria-label={label}
       >
@@ -639,50 +621,24 @@ export function StatCard({
   return (
     <Tag
       {...(onClick ? { type: "button" as const, onClick, "aria-pressed": active, title: active ? `Clear the ${label} filter` : `Show ${label.toLowerCase()} leads` } : {})}
-      className={"min-w-0 rounded-2xl border px-4 py-3 text-left" + (onClick ? " transition hover:border-[var(--brand-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]" : "")}
-      style={{
-        backgroundColor: active ? "var(--brand-primary-soft)" : CARD,
-        borderColor: active ? "var(--brand-primary)" : BORDER
-      }}
+      className={`${lx.cell} ${active ? lx.cellActive : ""}`}
     >
-      <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-        <p
-          className="truncate text-[10px] font-bold uppercase tracking-[0.08em]"
-          style={{ color: DIM }}
-        >
-          {label}
-        </p>
-        <span
-          className="rounded-full px-2 py-0.5 text-[10px] font-bold"
-          style={{ color, backgroundColor: "var(--surface-2)" }}
-        >
-          {meta}
-        </span>
-      </div>
-      <p
-        className="mt-2 w-full truncate text-[24px] font-extrabold leading-none sm:text-[30px]"
-        style={{ color: TEXT }}
-        title={String(value)}
-      >
-        {value}
-      </p>
+      <span className={lx.cellLabel}>{label}</span>
+      <span className={lx.cellValue} title={String(value)}>{value}</span>
+      <span className={lx.cellMeta} style={{ color: color === GOLD ? undefined : color }}>{meta}</span>
     </Tag>
   );
 }
 
 export function SummarySkeleton() {
   return (
-    <div
-      className="grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 2xl:grid-cols-6"
-      aria-label="Loading Lead summary"
-      role="status"
-    >
+    <div className={lx.strip} aria-label="Loading Lead summary" role="status">
       {Array.from({ length: 6 }).map((_, index) => (
-        <div
-          key={index}
-          className="h-[92px] animate-pulse rounded-2xl border bg-[var(--surface-1)] sm:h-[100px]"
-          style={{ borderColor: BORDER }}
-        />
+        <div key={index} className={lx.cell}>
+          <span className="h-3 w-20 animate-pulse rounded-full bg-[var(--surface-2)]" />
+          <span className="h-7 w-14 animate-pulse rounded-lg bg-[var(--surface-2)]" />
+          <span className="h-3 w-24 animate-pulse rounded-full bg-[var(--surface-2)]" />
+        </div>
       ))}
       <span className="sr-only">Loading real Lead summary metrics.</span>
     </div>
@@ -770,33 +726,21 @@ export function AdCampaignBreakdownPanel({
   onSelect: (code: string) => void;
 }) {
   return (
-    <section aria-label="Leads by ad campaign" className="mt-3 rounded-2xl border p-3" style={{ borderColor: BORDER, backgroundColor: CARD }}>
-      <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.1em]" style={{ color: GOLD }}>
-        Leads by ad campaign
-      </p>
-      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        {groups.map((group) => (
-          <button
-            key={group.code}
-            type="button"
-            onClick={() => onSelect(group.code)}
-            aria-pressed={active === group.code}
-            className="min-h-11 rounded-xl border px-3 py-2 text-left"
-            style={{
-              borderColor: active === group.code ? TEAL : BORDER_SOFT,
-              backgroundColor: active === group.code ? "var(--brand-primary-soft)" : PANEL
-            }}
-          >
-            <span className="flex items-baseline justify-between gap-2">
-              <span className="text-xs font-bold" style={{ color: TEXT }}>{group.label}</span>
-              <span className="text-sm font-bold tabular-nums" style={{ color: TEXT }}>{group.total}</span>
-            </span>
-            <span className="mt-0.5 block text-[11px]" style={{ color: MUTED }}>
-              {group.booked} booked · {group.adGroups.map((adGroup) => `${adGroup.label} ${adGroup.total}`).join(" · ")}
-            </span>
-          </button>
-        ))}
-      </div>
+    <section aria-label="Leads by ad campaign" className={lx.camps}>
+      <span>By ad campaign:</span>
+      {groups.map((group) => (
+        <button
+          key={group.code}
+          type="button"
+          onClick={() => onSelect(group.code)}
+          aria-pressed={active === group.code}
+          className={lx.camp}
+          title={group.adGroups.map((adGroup) => `${adGroup.label} ${adGroup.total}`).join(" · ")}
+        >
+          <b>{group.label}</b> {group.total} {group.total === 1 ? "lead" : "leads"}
+          {group.booked ? <i>{group.booked} booked</i> : null}
+        </button>
+      ))}
     </section>
   );
 }
@@ -822,64 +766,24 @@ export function LeadTicker({
   error: boolean;
 }) {
   return (
-    <div
-      className="relative overflow-visible rounded-2xl border px-4 py-3"
-      style={{
-        background: `linear-gradient(135deg, var(--brand-primary-soft), transparent 60%), ${PANEL}`,
-        borderColor: "var(--border-subtle)"
-      }}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="relative flex h-3 w-3 flex-shrink-0">
-            <span
-              className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-40"
-              style={{ backgroundColor: TEAL }}
-            />
-            <span
-              className="relative inline-flex h-3 w-3 rounded-full"
-              style={{ backgroundColor: TEAL }}
-            />
-          </span>
-          <div className="min-w-0">
-            <p
-              className="text-[10px] font-bold uppercase tracking-[0.1em]"
-              style={{ color: GOLD }}
-            >
-              Latest in Leads
-            </p>
-            <p className="truncate text-sm font-bold" style={{ color: TEXT }}>
-              {lead ? (
-                `${lead.name || "Unnamed lead"} - ${sourceLabel(lead.source)}`
-              ) : loading ? (
-                <span
-                  className="inline-block h-4 w-40 animate-pulse rounded bg-[var(--surface-2)]"
-                  aria-label="Loading latest Lead"
-                />
-              ) : error ? (
-                "Latest Lead unavailable"
-              ) : (
-                "No Leads yet"
-              )}
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {lead && <StatusPill status={lead.status} />}
-          <div
-            className="flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold"
-            style={{ color: MUTED, backgroundColor: "var(--surface-1)" }}
-          >
-            <Clock3 size={13} />
-            {lead
-              ? timeAgo(lead.createdAt)
-              : loading ? <Skeleton className="h-3 w-14 rounded-full" />
-                : error
-                  ? "Not available"
-                  : "No activity"}
-          </div>
-        </div>
-      </div>
+    <div className={lx.ticker} aria-live="polite">
+      <span className={lx.pulse} aria-hidden="true" />
+      <span className={lx.tickerKey}>Latest</span>
+      {lead ? (
+        <>
+          <span className={lx.tickerName}>{lead.name || "Unnamed lead"}</span>
+          <span className={lx.tickerSrc}>· {sourceLabel(lead.source)}</span>
+          <StatusPill status={lead.status} />
+        </>
+      ) : loading ? (
+        <span className="inline-block h-4 w-40 animate-pulse rounded bg-[var(--surface-2)]" aria-label="Loading latest Lead" />
+      ) : (
+        <span className={lx.tickerName}>{error ? "Latest Lead unavailable" : "No Leads yet"}</span>
+      )}
+      <span className={lx.tickerTime}>
+        <Clock3 size={13} aria-hidden="true" />
+        {lead ? timeAgo(lead.createdAt) : loading ? <Skeleton className="h-3 w-14 rounded-full" /> : error ? "Not available" : "No activity"}
+      </span>
     </div>
   );
 }
@@ -1116,26 +1020,24 @@ export function LeadDetailsModal({
   ];
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-0 sm:p-8">
+    <div className={lx.drawerWrap}>
       <button
-        className="absolute inset-0 bg-black/55"
+        className={lx.drawerScrim}
         aria-label="Close lead detail panel"
         onClick={onClose}
       />
       <aside
         role="dialog"
         aria-modal="true"
-        className="relative z-10 flex h-dvh max-h-dvh w-full flex-col overflow-hidden border sm:h-[78dvh] sm:max-h-[760px] sm:w-[calc(100vw-4rem)] sm:max-w-[980px] sm:rounded-2xl"
-        style={{
-          backgroundColor: "#09090D",
-          borderColor: BORDER,
-          boxShadow: "0 28px 100px rgba(0,0,0,0.58)"
-        }}
+        aria-label={`Lead details: ${lead.name || "Unnamed lead"}`}
+        className={lx.drawer}
       >
         <div
-          className="mobile-safe-top flex shrink-0 items-start justify-between gap-4 border-b p-4 sm:p-5"
+          className={`mobile-safe-top flex shrink-0 items-start justify-between gap-4 border-b p-4 sm:p-5 ${lx.drawerHead}`}
           style={{ borderColor: BORDER }}
         >
+          <div className="flex min-w-0 items-start gap-3">
+          <span className={lx.ini} aria-hidden="true">{initials(lead.name)}</span>
           <div className="min-w-0">
             <p
               className="text-[10px] font-bold uppercase tracking-[0.1em]"
@@ -1144,14 +1046,15 @@ export function LeadDetailsModal({
               Lead profile
             </p>
             <h2
-              className="mt-1 truncate text-xl font-extrabold"
+              className={`mt-1 truncate ${lx.drawerName}`}
               style={{ color: TEXT }}
             >
               {lead.name || "Unnamed lead"}
             </h2>
             <p className="mt-1 text-xs" style={{ color: MUTED }}>
-              {sourceLabel(lead.source)} - {timeAgo(lead.createdAt)}
+              {sourceLabel(lead.source)} · {timeAgo(lead.createdAt)}
             </p>
+          </div>
           </div>
           <button
             onClick={onClose}
@@ -1206,106 +1109,50 @@ export function LeadDetailsModal({
             onReclassify={(leadType) => onReclassify(lead, leadType)}
           />
 
-          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {[
-              {
-                label: "Phone",
-                value: lead.phone,
-                href: `tel:${lead.phone}`,
-                icon: Phone
-              },
-              {
-                label: "Email",
-                value: lead.email,
-                href: `mailto:${lead.email}`,
-                icon: Mail
-              },
-              { label: "Treatment", value: lead.treatment, icon: Sparkles },
-              {
-                label: "Created",
-                value: fullDate(lead.createdAt),
-                icon: CalendarDays
-              },
-            ].map(({ label, value, href, icon: Icon }) => (
-              <div
-                key={label}
-                className="rounded-2xl border p-3"
-                style={{ backgroundColor: CARD, borderColor: BORDER_SOFT }}
-              >
-                <p
-                  className="mb-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.08em]"
-                  style={{ color: DIM }}
-                >
-                  <Icon size={11} />
-                  {label}
-                </p>
-                {href && value ? (
-                  <a
-                    className="break-words text-sm font-semibold"
-                    style={{ color: TEAL }}
-                    href={href}
-                  >
-                    {value}
-                  </a>
-                ) : (
-                  <p
-                    className="break-words text-sm font-semibold"
-                    style={{ color: value ? TEXT : MUTED }}
-                  >
-                    {value || "Not captured"}
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
+          <section className={lx.sec} aria-labelledby="lead-contact">
+            <h3 id="lead-contact" className={lx.secTitle}>Contact</h3>
+            <dl className={lx.kv}>
+              <dt>Phone</dt>
+              <dd>{lead.phone ? <a href={`tel:${lead.phone}`}>{lead.phone}</a> : <span className={lx.kvMuted}>Not captured</span>}</dd>
+              <dt>Email</dt>
+              <dd>{lead.email ? <a href={`mailto:${lead.email}`}>{lead.email}</a> : <span className={lx.kvMuted}>Not captured</span>}</dd>
+              <dt>Treatment</dt>
+              <dd>{lead.treatment || <span className={lx.kvMuted}>Not captured</span>}</dd>
+              <dt>Source</dt>
+              <dd>{sourceLabel(lead.source)}</dd>
+              {lead.utmCampaign ? (<><dt>Campaign</dt><dd>{adCampaignLabel(lead.utmCampaign)}</dd></>) : null}
+              <dt>Created</dt>
+              <dd>{fullDate(lead.createdAt)}</dd>
+            </dl>
+          </section>
 
           {canUpdate && (
-            <div
-              className="mt-5 rounded-2xl border p-4"
-              style={{ backgroundColor: CARD, borderColor: BORDER_SOFT }}
-            >
-              <p
-                className="mb-3 text-[10px] font-bold uppercase tracking-[0.08em]"
-                style={{ color: GOLD }}
-              >
-                Inline status change
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                {STATUS_OPTIONS.map((status) => (
-                  <button
-                    key={status}
-                    disabled={updating || lead.status === status}
-                    onClick={() => changeStatus(status)}
-                    className="rounded-xl border px-3 py-2 text-left text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50"
-                    style={{
-                      borderColor:
-                        lead.status === status
-                          ? STATUS_CONFIG[status].border
-                          : BORDER_SOFT,
-                      color:
-                        lead.status === status
-                          ? STATUS_CONFIG[status].color
-                          : MUTED,
-                      backgroundColor:
-                        lead.status === status
-                          ? STATUS_CONFIG[status].bg
-                          : "rgba(255,255,255,0.025)"
-                    }}
-                  >
-                    {status}
-                  </button>
-                ))}
+            <section className={lx.sec} aria-labelledby="lead-status">
+              <div className={lx.statusRow}>
+                <h3 id="lead-status" className={lx.secTitle} style={{ margin: 0 }}>Status</h3>
+                <select
+                  value={lead.status}
+                  disabled={updating}
+                  onChange={(event) => void changeStatus(event.target.value)}
+                  aria-label="Change lead status"
+                  className={`border ${lx.statusSel}`}
+                  style={{
+                    color: (STATUS_CONFIG[lead.status] ?? STATUS_CONFIG.New).color,
+                    backgroundColor: (STATUS_CONFIG[lead.status] ?? STATUS_CONFIG.New).bg,
+                    borderColor: (STATUS_CONFIG[lead.status] ?? STATUS_CONFIG.New).border
+                  }}
+                >
+                  {STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
+                </select>
               </div>
-            </div>
+            </section>
           )}
 
           <div
-            className="mt-5 rounded-2xl border p-4"
-            style={{ backgroundColor: CARD, borderColor: BORDER_SOFT }}
+            className={lx.sec}
           >
             <p
-              className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.08em]"
-              style={{ color: GOLD }}
+              className={`flex items-center gap-2 ${lx.secTitle}`}
             >
               <MessageSquare size={12} />
               Original message
@@ -1319,12 +1166,10 @@ export function LeadDetailsModal({
           </div>
 
           <div
-            className="mt-5 rounded-2xl border p-4"
-            style={{ backgroundColor: CARD, borderColor: BORDER_SOFT }}
+            className={lx.sec}
           >
             <p
-              className="mb-4 text-[10px] font-bold uppercase tracking-[0.08em]"
-              style={{ color: GOLD }}
+              className={lx.secTitle}
             >
               Message and status timeline
             </p>
@@ -1364,8 +1209,7 @@ export function LeadDetailsModal({
 
           {canUpdate && (
             <div
-              className="mt-5 rounded-2xl border p-4"
-              style={{ backgroundColor: CARD, borderColor: BORDER_SOFT }}
+              className={lx.sec}
             >
               <div className="flex items-center justify-between">
                 <p
@@ -1449,8 +1293,7 @@ export function LeadDetailsModal({
           )}
 
           <div
-            className="mt-5 rounded-2xl border p-4"
-            style={{ backgroundColor: CARD, borderColor: BORDER_SOFT }}
+            className={lx.sec}
           >
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <p
@@ -1508,12 +1351,10 @@ export function LeadDetailsModal({
           </div>
 
           <div
-            className="mt-5 rounded-2xl border p-4"
-            style={{ backgroundColor: CARD, borderColor: BORDER_SOFT }}
+            className={lx.sec}
           >
             <p
-              className="mb-3 text-[10px] font-bold uppercase tracking-[0.08em]"
-              style={{ color: GOLD }}
+              className={lx.secTitle}
             >
               Attribution
             </p>

@@ -13,7 +13,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   }
   await requirePageAuth({ next: query.size ? `/leads?${query}` : "/leads" });
   return (
-    <DashboardLayout title="Leads" subtitle="Website inquiries and inbound call leads">
+    <DashboardLayout title="Leads" subtitle="Website inquiries and inbound call leads" titleInPage>
       <Suspense fallback={<LoadingRegion label="Loading leads" className="overflow-hidden rounded-2xl border"><SkeletonRows rows={8} /></LoadingRegion>}><LeadsClient /></Suspense>
     </DashboardLayout>
   );

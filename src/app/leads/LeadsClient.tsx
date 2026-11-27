@@ -1,6 +1,7 @@
 "use client";
 
 
+import lx from "@/components/leads/leads.module.css";
 import { LoadingRegion, Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1226,6 +1227,14 @@ export default function LeadsClient() {
           if (file) void importCsv(file);
         }}
       />
+      <section className={lx.head} aria-labelledby="leads-title">
+        <div>
+          <span className={lx.eyebrow}>Patients</span>
+          <h1 id="leads-title" className={lx.title}>Your <em>leads</em></h1>
+          <p className={lx.sub}>Website inquiries and inbound calls, newest first.</p>
+        </div>
+      </section>
+
       <LeadTicker
         lead={latestLeadOverall}
         loading={summaryLoading}
@@ -1260,19 +1269,12 @@ export default function LeadsClient() {
         </Alert>
       )}
 
-      <div
-        className="relative rounded-2xl border p-3 sm:p-4"
-        style={{
-          backgroundColor: PANEL,
-          borderColor: BORDER
-        }}
-      >
-        <div className="pb-1">
+      <div className={`relative ${lx.controls}`}>
+        <div className="grid min-w-0 grid-cols-1 gap-2">
           <div
             role="tablist"
             aria-label="Lead views"
-            className="grid w-full grid-cols-3 gap-1 rounded-xl border p-1 sm:grid-cols-5"
-            style={{ borderColor: BORDER, backgroundColor: CARD }}
+            className={lx.tabs}
           >
             {VIEW_OPTIONS.map((option) => {
               const active = !callsTab && option.value === activeView;
@@ -1287,23 +1289,12 @@ export default function LeadsClient() {
                     setCursorHistory([null]);
                     updateQuery({ view: option.value, callSource: null, callStatus: null, needs: null, call: null }, { push: true });
                   }}
-                  className="relative min-h-10 rounded-lg px-1.5 text-xs font-bold outline-none transition focus-visible:ring-2 sm:px-3 sm:text-sm"
-                  style={{
-                    color: active ? "var(--brand-primary-strong)" : MUTED,
-                    backgroundColor: active ? "var(--brand-primary-soft)" : "transparent"
-                  }}
+                  className={lx.tab}
                 >
-                  <span className="inline-flex max-w-full items-center gap-1 sm:gap-2">
-                    <span
-                      className="hidden size-1.5 rounded-full sm:inline-block"
-                      style={{ backgroundColor: active ? GOLD : "var(--border-strong)" }}
-                    />
+                  <span className="inline-flex max-w-full items-center gap-2">
                     <span className="truncate">{option.label}</span>
                     {viewCounts && (
-                      <span
-                        className="rounded-full px-1.5 py-0.5 text-[10px] tabular-nums"
-                        style={{ backgroundColor: "var(--surface-2)", color: MUTED }}
-                      >
+                      <span className={lx.count}>
                         {viewCounts[option.value]}
                       </span>
                     )}
@@ -1316,23 +1307,12 @@ export default function LeadsClient() {
               role="tab"
               aria-selected={callsTab}
               onClick={() => { if (!callsTab) openCallsTab(true); }}
-              className="relative min-h-10 rounded-lg px-1.5 text-xs font-bold outline-none transition focus-visible:ring-2 sm:px-3 sm:text-sm"
-              style={{
-                color: callsTab ? "var(--brand-primary-strong)" : MUTED,
-                backgroundColor: callsTab ? "var(--brand-primary-soft)" : "transparent"
-              }}
+              className={lx.tab}
             >
-              <span className="inline-flex max-w-full items-center gap-1 sm:gap-2">
-                <span
-                  className="hidden size-1.5 rounded-full sm:inline-block"
-                  style={{ backgroundColor: callsTab ? GOLD : "var(--border-strong)" }}
-                />
+              <span className="inline-flex max-w-full items-center gap-2">
                 <span className="truncate">{CALLS_TAB.label}</span>
                 {callTabCount !== null && (
-                  <span
-                    className="rounded-full px-1.5 py-0.5 text-[10px] tabular-nums"
-                    style={{ backgroundColor: "var(--surface-2)", color: MUTED }}
-                  >
+                  <span className={lx.count}>
                     {callTabCount}
                   </span>
                 )}
@@ -1340,13 +1320,13 @@ export default function LeadsClient() {
             </button>
           </div>
           {(callsTab ? CALLS_TAB.hint : activeViewOption.hint) && (
-            <p className="mt-2 text-[11px] leading-4" style={{ color: MUTED }}>
+            <p className={lx.hint}>
               {callsTab ? CALLS_TAB.hint : activeViewOption.hint}
             </p>
           )}
         </div>
 
-        <div className="mt-3" aria-busy={callsTab ? allCallRecords === null && !callData.loadError : summaryLoading || summaryRefreshing}>
+        <div className="grid gap-3" aria-busy={callsTab ? allCallRecords === null && !callData.loadError : summaryLoading || summaryRefreshing}>
           {!callsTab && summaryError && (
             <div
               className="mb-3 flex items-start gap-2 rounded-xl border p-3 text-xs"
@@ -1368,7 +1348,7 @@ export default function LeadsClient() {
             allCallRecords === null && !callData.loadError ? (
               <SummarySkeleton />
             ) : (
-              <div className="grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 2xl:grid-cols-5">
+              <div className={`${lx.strip} ${lx.strip5}`}>
                 {callCards.map(({ active, onClick, ...card }) => (
                   <StatCard key={card.label} {...card} value={allCallRecords ? card.value : "—"} active={active} onClick={onClick} />
                 ))}
@@ -1377,7 +1357,7 @@ export default function LeadsClient() {
           ) : summaryLoading ? (
             <SummarySkeleton />
           ) : (
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 2xl:grid-cols-6">
+            <div className={lx.strip}>
               {summaryCardsFor(activeView, leadSummary).map((card) => {
                 const { status, ...stat } = card;
                 return (
@@ -1449,7 +1429,7 @@ export default function LeadsClient() {
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search name, phone, or email"
               aria-label="Search leads"
-              className="h-11 w-full min-w-0 rounded-xl border pl-10 pr-10 text-sm outline-none focus-visible:ring-2"
+              className={`w-full min-w-0 border pl-10 pr-10 outline-none ${lx.search}`}
               style={{
                 backgroundColor: CARD,
                 borderColor: BORDER,
@@ -1475,8 +1455,7 @@ export default function LeadsClient() {
             <button
               type="button"
               onClick={() => setFiltersOpen(true)}
-              className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border px-3 text-xs font-bold sm:flex-none"
-              style={{ backgroundColor: CARD, borderColor: BORDER, color: TEXT }}
+              className={`${lx.btn} flex-1 sm:flex-none`}
             >
               <SlidersHorizontal size={15} />
               Filters
@@ -1494,8 +1473,7 @@ export default function LeadsClient() {
                   setAddError(null);
                   setAddModalOpen(true);
                 }}
-                className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border px-3 text-xs font-extrabold sm:flex-none"
-                style={{ color: "var(--primary-foreground)", backgroundColor: GOLD, borderColor: GOLD }}
+                className={`${lx.btn} ${lx.btnPrimary} flex-1 sm:flex-none`}
               >
                 <Plus size={15} />
                 Add Lead
@@ -1505,8 +1483,7 @@ export default function LeadsClient() {
               type="button"
               onClick={refreshAll}
               disabled={loading || refreshing}
-              className="hidden min-h-11 items-center justify-center gap-2 rounded-xl border px-3 text-xs font-bold md:inline-flex"
-              style={{ backgroundColor: CARD, borderColor: BORDER, color: TEXT }}
+              className={`${lx.btn} hidden md:inline-flex`}
             >
               <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
               Refresh
@@ -1832,27 +1809,26 @@ export default function LeadsClient() {
       ) : (
         <>
           <div
-            className="hidden overflow-visible rounded-2xl border lg:block"
-            style={{ borderColor: BORDER, backgroundColor: CARD }}
+            className={`hidden lg:block ${lx.tableCard}`}
           >
             <div className="max-h-[68vh] overflow-y-auto overflow-x-hidden">
               <table className="w-full table-fixed border-separate border-spacing-0">
                 <thead className="sticky top-0 z-10">
                   <tr style={{ backgroundColor: "var(--background-subtle)" }}>
                     {[
-                      { key: "name", label: "Name", width: "w-[16%]" },
-                      { key: "contact", label: "Contact", width: "w-[15%]" },
+                      { key: "name", label: "Lead", width: "w-[16%]" },
+                      { key: "contact", label: "Contact", width: "w-[13%]" },
                       { key: "source", label: "Source", width: "w-[11%]" },
-                      { key: "status", label: "Status", width: "w-[108px]" },
+                      { key: "status", label: "Status", width: "w-[132px]" },
                       { key: "campaigns", label: "Campaigns", width: "" },
                       { key: "replied", label: "Replied", width: "w-[60px]" },
-                      { key: "delivery", label: "Delivery", width: "w-[100px]" },
-                      { key: "activity", label: "Activity", width: "w-[84px]" },
-                      { key: "actions", label: "", width: "w-[108px]" },
+                      { key: "delivery", label: "Delivery", width: "w-[112px]" },
+                      { key: "activity", label: "Activity", width: "w-[96px]" },
+                      { key: "actions", label: "", width: "w-[104px]" },
                     ].map((heading) => (
                       <th
                         key={heading.key}
-                        className={`border-b py-3 text-left text-[10px] font-bold uppercase tracking-[0.09em] ${heading.width} ${heading.key === "actions" ? "px-2" : "px-3"}`}
+                        className={`border-b py-3 text-left font-bold uppercase ${lx.th} ${heading.width} ${heading.key === "actions" ? "px-2" : "px-3"}`}
                         style={{ color: DIM, borderColor: BORDER_SOFT }}
                       >
                         {heading.label}
@@ -1866,16 +1842,8 @@ export default function LeadsClient() {
                     return (
                       <tr
                         key={lead.id}
-                        className="group cursor-pointer transition-colors"
-                        style={{ backgroundColor: BG }}
+                        className={`group cursor-pointer ${lx.row}`}
                         onClick={() => setSelectedLead(lead)}
-                        onMouseEnter={(event) => {
-                          event.currentTarget.style.backgroundColor =
-                            CARD_HOVER;
-                        }}
-                        onMouseLeave={(event) => {
-                          event.currentTarget.style.backgroundColor = BG;
-                        }}
                         tabIndex={0}
                         onKeyDown={(event) => {
                           if (event.key === "Enter" || event.key === " ")
@@ -1887,16 +1855,9 @@ export default function LeadsClient() {
                           style={{ borderColor: BORDER_SOFT }}
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
-                            <div
-                              className="hidden h-9 w-9 shrink-0 items-center min-[1440px]:flex justify-center rounded-xl border text-xs font-extrabold"
-                              style={{
-                                color: GOLD,
-                                backgroundColor: "rgba(201,168,76,0.09)",
-                                borderColor: "rgba(201,168,76,0.18)"
-                              }}
-                            >
+                            <span className={`${lx.ini} hidden min-[1280px]:grid`} aria-hidden="true">
                               {initials(lead.name)}
-                            </div>
+                            </span>
                             <div className="min-w-0">
                               <p
                                 className="text-sm font-bold [overflow-wrap:anywhere]"
@@ -1950,7 +1911,7 @@ export default function LeadsClient() {
                               onChange={(event) =>
                                 changeRowStatus(lead, event.target.value)
                               }
-                              className="w-full max-w-full rounded-full border px-2 py-1 text-[11px] font-bold"
+                              className={`w-full max-w-full border ${lx.statusSel}`}
                               style={{
                                 color: (
                                   STATUS_CONFIG[lead.status] ??
@@ -1999,30 +1960,15 @@ export default function LeadsClient() {
                             onClick={() =>
                               void changeReplied(lead, !lead.replied)
                             }
-                            className="relative inline-flex h-6 w-10 items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-60"
-                            style={{
-                              backgroundColor: lead.replied
-                                ? "rgba(45,212,191,.22)"
-                                : "rgba(255,255,255,.05)",
-                              borderColor: lead.replied
-                                ? "rgba(45,212,191,.45)"
-                                : BORDER_SOFT
-                            }}
+                            className={`${lx.switch} ${updatingReplied.has(lead.id) ? lx.switchBusy : ""}`}
                           >
                             {updatingReplied.has(lead.id) ? (
                               <Loader2
                                 size={13}
-                                className="m-auto animate-spin"
-                                style={{ color: GOLD }}
+                                className="absolute inset-0 m-auto animate-spin"
+                                style={{ color: "#fff" }}
                               />
-                            ) : (
-                              <span
-                                className={`h-4 w-4 rounded-full transition-transform ${lead.replied ? "translate-x-[19px]" : "translate-x-[3px]"}`}
-                                style={{
-                                  backgroundColor: lead.replied ? TEAL : MUTED
-                                }}
-                              />
-                            )}
+                            ) : null}
                           </button>
                         </td>
                         <td
@@ -2056,7 +2002,7 @@ export default function LeadsClient() {
                           style={{ borderColor: BORDER_SOFT }}
                           onClick={(event) => event.stopPropagation()}
                         >
-                          <div className="flex items-center justify-end gap-1">
+                          <div className={`flex items-center justify-end gap-1 ${lx.acts}`}>
                             {canUpdateLeads && (
                               <NotifyHaydenButton
                                 lead={lead}
@@ -2069,12 +2015,7 @@ export default function LeadsClient() {
                             {canDeleteLeads && (
                               <button
                                 type="button"
-                                className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition hover:brightness-125"
-                                style={{
-                                  borderColor: "rgba(248,113,113,0.25)",
-                                  color: "#F87171",
-                                  backgroundColor: "rgba(248,113,113,0.08)"
-                                }}
+                                className={`${lx.ab} ${lx.abDanger}`}
                                 aria-label={`Delete ${lead.name || "lead"}`}
                                 onClick={() => void deleteLead(lead)}
                                 title="Delete lead"
