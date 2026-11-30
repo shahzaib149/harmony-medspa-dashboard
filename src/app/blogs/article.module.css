@@ -130,3 +130,5 @@
   .top, .statusline, .art, .rail, .menu { animation: none; }
   .btn, .back, .faq summary::after, .cta a { transition: none; }
 }
+
+.person { display: flex; align-items: center; gap: 8px; }

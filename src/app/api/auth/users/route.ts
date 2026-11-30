@@ -1,6 +1,7 @@
 import { authErrorResponse, requireRole } from "@/lib/auth/requireRole";
 import { isRole, type Profile, type Role } from "@/lib/auth/permissions";
 import { createServiceClient } from "@/lib/supabase/server";
+import { listStaffAvatars } from "@/lib/auth/avatar";
 import { logAuditEvent } from "@/lib/audit/log-audit-event";
 import { withCache, bustCache } from "@/lib/server-cache";
 
@@ -37,7 +38,8 @@ export async function GET(request: Request) {
         .order("created_at", { ascending: false });
 
       if (error) throw new Error(error.message);
-      return data ?? [];
+      const avatars = await listStaffAvatars().catch(() => new Map<string, string>());
+      return (data ?? []).map((row) => ({ ...row, avatar_url: avatars.get(row.id) ?? null }));
     });
 
     return Response.json({ users });

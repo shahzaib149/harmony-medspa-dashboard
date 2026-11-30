@@ -7,7 +7,8 @@ export default async function SettingsPage() {
   return (
     <DashboardLayout
       title="Settings"
-      subtitle="Manage staff accounts and dashboard access"
+      subtitle="Your account, how the dashboard looks, and who has access."
+      titleInPage
     >
       <SettingsClient />
     </DashboardLayout>

@@ -21,6 +21,8 @@ export type Profile = {
   last_sign_in_at: string | null;
   created_at: string | null;
   updated_at: string | null;
+  /** Profile photo URL (kept on the sign-in account, see lib/auth/avatar.ts). */
+  avatar_url?: string | null;
 };
 
 const roleRank: Record<Role, number> = {

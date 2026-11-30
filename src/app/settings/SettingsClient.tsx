@@ -6,7 +6,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Check,
-  ChevronDown,
   Eye,
   EyeOff,
   Loader2,
@@ -15,11 +14,13 @@ import {
   RefreshCw,
   Save,
   Search,
-  ShieldAlert,
   Trash2,
-  UserCog,
   X,
-  User,
+  Camera,
+  Upload,
+  Sun,
+  Moon,
+  Monitor,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import type { Profile, Role } from "@/lib/auth/permissions";
@@ -29,8 +30,47 @@ import {
   setCachedData,
   useDashboardCachedData,
 } from "@/lib/dashboard-data-cache";
-import ThemeSelector from "@/components/theme/ThemeSelector";
-import StackedTable from "@/components/ui/StackedTable";
+import PersonAvatar from "@/components/ui/PersonAvatar";
+import { DestructiveConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { useTheme } from "@/components/theme/ThemeProvider";
+import { announceProfileUpdate } from "@/lib/team/profile-events";
+import st from "./settings.module.css";
+
+type SettingsTab = "account" | "staff";
+
+const QUICK_THEMES = [
+  { value: "light" as const, label: "Light", Icon: Sun },
+  { value: "dark" as const, label: "Dark", Icon: Moon },
+  { value: "system" as const, label: "Match my computer", Icon: Monitor },
+];
+
+/** "Today", "Yesterday", or a short date. */
+function relativeDay(date: Date) {
+  const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((startOf(new Date()) - startOf(date)) / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
+}
+
+/** Crops the photo to a centred square and shrinks it to 320px before upload. */
+async function squarePhoto(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  const side = Math.min(bitmap.width, bitmap.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = 320;
+  canvas.height = 320;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("This browser cannot prepare the photo.");
+  context.imageSmoothingQuality = "high";
+  context.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, 320, 320);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.85));
+  if (blob && blob.type === "image/webp") return blob;
+  const jpeg = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.88));
+  if (!jpeg) throw new Error("The photo could not be prepared.");
+  return jpeg;
+}
 
 const GOLD = "var(--brand-primary)";
 const PANEL = "var(--surface-2)";
@@ -39,7 +79,6 @@ const TEXT = "var(--text-primary)";
 const MUTED = "var(--text-muted)";
 const DIM = "var(--text-muted)";
 const BORDER = "var(--border-subtle)";
-const BORDER_SOFT = "var(--border-subtle)";
 const TEAL = "var(--success-text)";
 const RED = "var(--danger-text)";
 
@@ -63,36 +102,7 @@ const emptyForm: StaffForm = {
   confirmPassword: "",
 };
 
-const ROLE_STYLE: Record<
-  Role,
-  { color: string; background: string; border: string }
-> = {
-  admin: {
-    color: "var(--brand-primary-strong)",
-    background: "var(--brand-primary-soft)",
-    border: "color-mix(in srgb, var(--brand-primary) 45%, var(--border-subtle))",
-  },
-  editor: {
-    color: "var(--success-text)",
-    background: "var(--success-bg)",
-    border: "var(--success-border)",
-  },
-  viewer: {
-    color: "var(--neutral-text)",
-    background: "var(--neutral-bg)",
-    border: "var(--neutral-border)",
-  },
-};
 
-function initials(name: string) {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0])
-    .join("")
-    .toUpperCase();
-}
 function dateLabel(v: string | null) {
   if (!v) return "Never";
   const d = new Date(v);
@@ -109,82 +119,9 @@ function roleLabel(role: string) {
   return role.charAt(0).toUpperCase() + role.slice(1);
 }
 
-function RoleBadge({ role }: { role: Role }) {
-  const style = ROLE_STYLE[role] ?? ROLE_STYLE.viewer;
-  return (
-    <span
-      className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold capitalize"
-      style={{
-        color: style.color,
-        backgroundColor: style.background,
-        border: `1px solid ${style.border}`,
-      }}
-    >
-      <span
-        className="h-1.5 w-1.5 rounded-full"
-        style={{ backgroundColor: style.color }}
-      />
-      {role}
-    </span>
-  );
-}
 
-function SettingsCard({
-  children,
-  className = "",
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <section
-      className={`rounded-2xl border ${className}`}
-      style={{
-        background: "var(--surface-1)",
-        borderColor: "var(--border-subtle)",
-      }}
-    >
-      {children}
-    </section>
-  );
-}
 
 /* ── Role select (dropdown) ── */
-function RoleSelect({
-  value,
-  disabled,
-  onChange,
-}: {
-  value: Role;
-  disabled?: boolean;
-  onChange: (r: Role) => void;
-}) {
-  const style = ROLE_STYLE[value];
-  return (
-    <label className="relative">
-      <select
-        value={value}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value as Role)}
-        className="appearance-none rounded-full border pl-2.5 pr-6 py-1 text-[11px] font-bold capitalize disabled:cursor-not-allowed disabled:opacity-50"
-        style={{
-          color: style.color,
-          backgroundColor: style.background,
-          borderColor: style.border,
-        }}
-      >
-        <option value="admin">admin</option>
-        <option value="editor">editor</option>
-        <option value="viewer">viewer</option>
-      </select>
-      <ChevronDown
-        size={10}
-        className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2"
-        style={{ color: style.color }}
-      />
-    </label>
-  );
-}
 
 /* ── Active toggle ── */
 function Toggle({
@@ -479,6 +416,58 @@ export default function SettingsClient() {
   const [drawerMode, setDrawerMode] = useState<DrawerMode | null>(null);
   const [form, setForm] = useState<StaffForm>(emptyForm);
   const [query, setQuery] = useState("");
+  const [tab, setTab] = useState<SettingsTab>(() =>
+    typeof window !== "undefined" && window.location.hash === "#staff" ? "staff" : "account",
+  );
+  const [removing, setRemoving] = useState<Profile | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const { theme, setTheme, mounted: themeMounted } = useTheme();
+  const [now] = useState(() => Date.now());
+
+  function selectTab(next: SettingsTab) {
+    setTab(next);
+    window.history.replaceState(null, "", next === "staff" ? "#staff" : window.location.pathname + window.location.search);
+  }
+
+  async function uploadPhoto(file: File) {
+    setPhotoError(null);
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setPhotoError("Use a JPG, PNG or WebP photo.");
+      return;
+    }
+    setPhotoBusy(true);
+    try {
+      const body = new FormData();
+      body.append("photo", await squarePhoto(file), "photo");
+      const res = await fetch("/api/auth/profile/photo", { method: "POST", body });
+      const data = (await res.json().catch(() => ({}))) as { avatar_url?: string; error?: string };
+      if (!res.ok || !data.avatar_url) throw new Error(data.error ?? "The photo could not be saved.");
+      announceProfileUpdate({ avatar_url: data.avatar_url });
+      setStaff((cur) => cur.map((s) => (s.id === user?.id ? { ...s, avatar_url: data.avatar_url } : s)));
+    } catch (e) {
+      setPhotoError(e instanceof Error ? e.message : "The photo could not be saved.");
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  async function removePhoto() {
+    setPhotoError(null);
+    setPhotoBusy(true);
+    try {
+      const res = await fetch("/api/auth/profile/photo", { method: "DELETE" });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "The photo could not be removed.");
+      announceProfileUpdate({ avatar_url: null });
+      setStaff((cur) => cur.map((s) => (s.id === user?.id ? { ...s, avatar_url: null } : s)));
+    } catch (e) {
+      setPhotoError(e instanceof Error ? e.message : "The photo could not be removed.");
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
 
   /* Profile edit state */
   const [nameEdit, setNameEdit] = useState("");
@@ -679,14 +668,16 @@ export default function SettingsClient() {
     setNameError(null);
     setNameSaved(false);
     try {
-      const res = await fetch("/api/auth/users", {
+      const res = await fetch("/api/auth/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: user?.id, full_name: nameEdit.trim() }),
+        body: JSON.stringify({ full_name: nameEdit.trim() }),
       });
-      const data = (await res.json()) as { user?: Profile; error?: string };
-      if (!res.ok || !data.user)
-        throw new Error(data.error ?? "Could not save");
+      const data = (await res.json().catch(() => ({}))) as { profile?: Profile; error?: string };
+      if (!res.ok || !data.profile)
+        throw new Error(data.error ?? "Your name could not be saved.");
+      announceProfileUpdate({ full_name: data.profile.full_name });
+      setStaff((cur) => cur.map((s) => (s.id === user?.id ? { ...s, full_name: data.profile!.full_name } : s)));
       setNameSaved(true);
       setTimeout(() => setNameSaved(false), 2500);
     } catch (e) {
@@ -758,861 +749,285 @@ export default function SettingsClient() {
   const myRole = profile?.role ?? role ?? "viewer";
   const myName = profile?.full_name ?? "";
   const myEmail = user?.email ?? "";
+  const myPhoto = profile?.avatar_url ?? null;
   const isAdmin = myRole === "admin";
-
-  const active = staff.filter((s) => s.is_active).length;
-  const admins = staff.filter((s) => s.role === "admin").length;
-  const avatarInitials = initials(myName || myEmail);
+  const activeTab: SettingsTab = isAdmin ? tab : "account";
+  const memberSince = profile?.created_at ? new Date(profile.created_at) : null;
+  const monthsWith = memberSince ? Math.max(0, Math.round((now - memberSince.getTime()) / (30.4 * 86_400_000))) : null;
+  const lastSignIn = profile?.last_sign_in_at ? new Date(profile.last_sign_in_at) : null;
+  const neverSignedIn = staff.filter((s) => !s.last_sign_in_at);
+  const counts = {
+    total: staff.length,
+    active: staff.filter((s) => s.is_active).length,
+    admins: staff.filter((s) => s.role === "admin").length,
+  };
+  const passwordChecks = [
+    { label: "At least 8 characters", ok: newPassword.length >= 8 },
+    { label: "Both new passwords match", ok: Boolean(newPassword) && newPassword === confirmNewPassword },
+  ];
 
   return (
-    <div className="w-full space-y-6 px-0">
-      <SettingsCard className="p-4 sm:p-5">
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(360px,480px)] xl:items-center">
-          <div>
-            <p
-              className="text-sm font-bold"
-              style={{ color: "var(--text-primary)" }}
-            >
-              Appearance
-            </p>
-            <p
-              className="mt-1 text-sm leading-5"
-              style={{ color: "var(--text-muted)" }}
-            >
-              Choose how the Harmony Dashboard looks on this device.
-            </p>
-          </div>
-          <ThemeSelector />
+    <div className={st.page}>
+      <header>
+        <p className={st.eyebrow}>Admin</p>
+        <h1 className={st.title}>Dashboard <em>settings</em></h1>
+      </header>
+
+      <nav className={st.tabs} aria-label="Settings sections">
+        <button type="button" className={st.tab} aria-pressed={activeTab === "account"} onClick={() => selectTab("account")}>
+          Your account
+        </button>
+        {isAdmin && (
+          <button type="button" className={st.tab} aria-pressed={activeTab === "staff"} onClick={() => selectTab("staff")}>
+            Staff &amp; access <small>{loading ? "" : counts.total}</small>
+          </button>
+        )}
+        <div className={st.quickTheme} role="radiogroup" aria-label="Dashboard appearance">
+          {QUICK_THEMES.map(({ value, label, Icon }) => {
+            const checked = (themeMounted ? theme : "light") === value;
+            return (
+              <button key={value} type="button" role="radio" aria-checked={checked} aria-label={label} title={label} className={st.quickThemeButton} onClick={() => setTheme(value)}>
+                <Icon size={18} aria-hidden="true" />
+              </button>
+            );
+          })}
         </div>
-      </SettingsCard>
-      <div className="grid items-start gap-5 md:gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
-        {/* ══════════ LEFT — My Profile ══════════ */}
-        <div className="w-full space-y-4">
-          {/* Avatar card */}
-          <SettingsCard className="px-6 py-5 text-center">
-            <div
-              className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl text-xl font-extrabold shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-              style={{
-                backgroundColor: "rgba(201,168,76,0.10)",
-                color: GOLD,
-                border: "1px solid rgba(201,168,76,0.24)",
-              }}
-            >
-              {avatarInitials ? (
-                avatarInitials
-              ) : (
-                <User size={24} aria-hidden="true" />
-              )}
-            </div>
-            <p
-              className="text-base font-extrabold mb-1"
-              style={{ color: TEXT }}
-            >
-              {myName || "—"}
-            </p>
-            <p
-              className="mx-auto mb-3 max-w-full truncate text-xs"
-              style={{ color: MUTED }}
-            >
-              {myEmail}
-            </p>
-            <RoleBadge role={myRole as Role} />
-          </SettingsCard>
+      </nav>
 
-          {/* Edit profile */}
-          <SettingsCard className="p-5 sm:p-6">
-            <div className="mb-5 flex items-center gap-2">
-              <span
-                className="flex h-8 w-8 items-center justify-center rounded-xl"
-                style={{
-                  color: GOLD,
-                  backgroundColor: "rgba(201,168,76,0.10)",
-                }}
-              >
-                <User size={15} />
-              </span>
-              <p
-                className="text-xs font-bold uppercase tracking-[0.1em]"
-                style={{ color: GOLD }}
-              >
-                My Profile
-              </p>
-            </div>
-
-            <div className="mb-5 space-y-4">
-              <label className="block">
-                <span
-                  className="mb-2 block text-[11px] font-bold uppercase tracking-[0.1em]"
-                  style={{ color: DIM }}
-                >
-                  Display Name
-                </span>
-                <input
-                  value={nameEdit}
-                  onChange={(e) => setNameEdit(e.target.value)}
-                  className="h-11 w-full rounded-xl border px-3 text-sm outline-none transition focus-visible:ring-2 focus-visible:ring-[#C9A84C]/40 disabled:cursor-not-allowed disabled:opacity-55"
-                  style={{
-                    backgroundColor: PANEL,
-                    borderColor: BORDER,
-                    color: TEXT,
-                  }}
-                />
-              </label>
-              <label className="block">
-                <span
-                  className="mb-2 block text-[11px] font-bold uppercase tracking-[0.1em]"
-                  style={{ color: DIM }}
-                >
-                  Email
-                </span>
-                <input
-                  value={myEmail}
-                  disabled
-                  className="h-11 w-full cursor-not-allowed rounded-xl border px-3 text-sm opacity-55 outline-none"
-                  style={{
-                    backgroundColor: PANEL,
-                    borderColor: BORDER,
-                    color: TEXT,
-                  }}
-                />
-              </label>
-            </div>
-
-            {nameError && (
-              <p
-                className="mb-3 text-xs flex items-center gap-1"
-                style={{ color: RED }}
-              >
-                <AlertCircle size={12} /> {nameError}
-              </p>
-            )}
-
-            <button
-              onClick={saveName}
-              disabled={
-                nameSaving || nameEdit.trim() === (profile?.full_name ?? "")
-              }
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold outline-none transition hover:brightness-105 active:translate-y-px disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-[#C9A84C]/45"
-              style={{
-                backgroundColor: nameSaved ? TEAL : GOLD,
-                color: "var(--background)",
-                boxShadow: "0 12px 28px rgba(201,168,76,0.14)",
-              }}
-            >
-              {nameSaving ? (
-                <Loader2 size={14} className="animate-spin" />
-              ) : (
-                <Save size={14} />
-              )}
-              {nameSaved ? "Saved!" : "Save Changes"}
-            </button>
-          </SettingsCard>
-
-          {/* Account security */}
-          <SettingsCard className="p-5 sm:p-6">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <span
-                  className="flex h-8 w-8 items-center justify-center rounded-xl"
-                  style={{
-                    color: GOLD,
-                    backgroundColor: "rgba(201,168,76,0.10)",
-                  }}
-                >
-                  <LockKeyhole size={15} />
-                </span>
-                <div>
-                  <p
-                    className="text-xs font-bold uppercase tracking-[0.1em]"
-                    style={{ color: GOLD }}
-                  >
-                    Account &amp; Security
-                  </p>
-                  <p className="mt-0.5 text-[11px]" style={{ color: MUTED }}>
-                    Manage your sign-in credentials.
-                  </p>
-                </div>
-              </div>
+      {activeTab === "account" ? (
+        <div key="account" className={st.panel}>
+          <div className={st.top}>
+            <div className={st.me}>
               <button
                 type="button"
-                onClick={() => {
-                  setPasswordError(null);
-                  setPasswordModalOpen(true);
-                }}
-                className="inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold"
-                style={{
-                  color: GOLD,
-                  borderColor: "rgba(201,168,76,.24)",
-                  backgroundColor: "rgba(201,168,76,.06)",
-                }}
+                className={st.photoButton}
+                onClick={() => photoInputRef.current?.click()}
+                disabled={photoBusy}
+                aria-label={myPhoto ? "Change your profile photo" : "Add a profile photo"}
               >
-                <LockKeyhole size={13} />
-                Change password
-              </button>
-            </div>
-            {passwordSaved && (
-              <p
-                role="status"
-                className="mt-3 flex items-center gap-1.5 text-xs font-semibold"
-                style={{ color: TEAL }}
-              >
-                <Check size={13} />
-                Password changed successfully.
-              </p>
-            )}
-          </SettingsCard>
-
-          {/* Account info */}
-          <SettingsCard className="p-5 sm:p-6">
-            <p
-              className="mb-2 text-xs font-bold uppercase tracking-[0.1em]"
-              style={{ color: DIM }}
-            >
-              Account Info
-            </p>
-            {[
-              {
-                label: "Last sign in",
-                value: dateLabel(profile?.last_sign_in_at ?? null),
-              },
-              {
-                label: "Account created",
-                value: dateLabel(profile?.created_at ?? null),
-              },
-              { label: "Access level", value: roleLabel(myRole) },
-            ].map((row) => (
-              <div
-                key={row.label}
-                className="flex items-center justify-between gap-4 border-t py-3 first:border-t-0"
-                style={{ borderColor: BORDER_SOFT }}
-              >
-                <span className="text-xs font-medium" style={{ color: MUTED }}>
-                  {row.label}
+                <PersonAvatar name={myName || myEmail} src={myPhoto} size={84} />
+                <span className={st.photoOverlay}>
+                  {photoBusy ? <Loader2 size={18} className="animate-spin" /> : <Camera size={18} />}
+                  <small>{myPhoto ? "Change" : "Add photo"}</small>
                 </span>
-                {row.label === "Access level" ? (
-                  <RoleBadge role={myRole as Role} />
-                ) : (
-                  <span
-                    className="text-right text-sm font-semibold"
-                    style={{ color: TEXT }}
-                  >
-                    {row.value}
-                  </span>
-                )}
+              </button>
+              <div className={st.meText}>
+                <b>{myName || "Your name"}</b>
+                <span>{myEmail}</span>
+                <span className={st.rolePill}>{roleLabel(myRole)}</span>
               </div>
-            ))}
-          </SettingsCard>
-        </div>
-
-        {/* ══════════ RIGHT — Staff Management ══════════ */}
-        <div className="min-w-0 space-y-4">
-          {/* Section header */}
-          <div className="flex flex-wrap items-center gap-3 px-0 pt-1">
-            <div className="flex-1 min-w-0">
-              <p
-                className="mb-1 text-xs font-bold uppercase tracking-[0.1em]"
-                style={{ color: GOLD }}
-              >
-                Staff Management
-              </p>
-              <p className="text-sm" style={{ color: MUTED }}>
-                Control who can access this dashboard
-              </p>
             </div>
-            {isAdmin && (
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => void load()}
-                  disabled={loading}
-                  className="flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold outline-none transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-[#C9A84C]/35"
-                  style={{
-                    borderColor: BORDER,
-                    color: MUTED,
-                    backgroundColor: CARD,
-                  }}
-                >
-                  {loading ? (
-                    <Loader2 size={12} className="animate-spin" />
-                  ) : (
-                    <RefreshCw size={12} />
-                  )}
-                  Refresh
-                </button>
-                <button
-                  onClick={openCreate}
-                  className="flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold outline-none transition hover:brightness-105 active:translate-y-px focus-visible:ring-2 focus-visible:ring-[#C9A84C]/45"
-                  style={{
-                    backgroundColor: GOLD,
-                    color: "var(--background)",
-                    boxShadow: "0 12px 28px rgba(201,168,76,0.14)",
-                  }}
-                >
-                  <Plus size={14} /> Add Staff
-                </button>
-              </div>
-            )}
+            <div className={st.fact}>
+              <span className={st.kicker}>Last sign-in</span>
+              <b className={st.big}>{lastSignIn ? relativeDay(lastSignIn) : "—"}</b>
+              <span className={st.sub}>{lastSignIn ? lastSignIn.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "No sign-in recorded"}</span>
+            </div>
+            <div className={st.fact}>
+              <span className={st.kicker}>Member since</span>
+              <b className={st.big}>{memberSince ? memberSince.toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "—"}</b>
+              <span className={st.sub}>
+                {memberSince ? `${dateLabel(profile?.created_at ?? null)}${monthsWith ? ` · ${monthsWith} ${monthsWith === 1 ? "month" : "months"} with Harmony` : ""}` : ""}
+              </span>
+            </div>
           </div>
 
-          {!isAdmin ? (
-            <div
-              className="flex max-w-[620px] items-start gap-4 rounded-2xl border p-5"
-              style={{
-                background:
-                  "linear-gradient(180deg, rgba(248,113,113,0.055), rgba(255,255,255,0.012)), var(--surface-1)",
-                borderColor: "rgba(248,113,113,0.24)",
-              }}
-            >
-              <span
-                className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl"
-                style={{
-                  color: RED,
-                  backgroundColor: "rgba(248,113,113,0.10)",
-                  border: "1px solid rgba(248,113,113,0.18)",
-                }}
-              >
-                <ShieldAlert size={17} />
-              </span>
-              <div>
-                <p
-                  className="mb-1 text-sm font-bold"
-                  style={{ color: "#FCA5A5" }}
-                >
-                  Admin access required
-                </p>
-                <p className="text-sm leading-5" style={{ color: MUTED }}>
-                  Only admins can view and manage staff accounts.
-                </p>
-              </div>
-            </div>
-          ) : (
-            <>
-              {/* Search + summary pills */}
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative flex-1 min-w-[180px]">
-                  <Search
-                    size={12}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                    style={{ color: MUTED }}
-                  />
-                  <input
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search by name, email or role…"
-                    className="h-11 w-full rounded-xl border pl-9 pr-3 text-sm outline-none"
-                    style={{
-                      backgroundColor: PANEL,
-                      borderColor: BORDER,
-                      color: TEXT,
-                    }}
-                  />
+          <div className={st.grid}>
+            <section className={st.section} aria-labelledby="profile-title">
+              <p className={st.sectionKicker}>Profile</p>
+              <h2 id="profile-title">How you appear to the team</h2>
+              <p className={st.hint}>Your photo and name show next to everything you change: articles, leads, the audit log and the sidebar.</p>
+
+              <div className={st.photoRow}>
+                <PersonAvatar name={myName || myEmail} src={myPhoto} size={64} />
+                <div>
+                  <b>Profile photo</b>
+                  <span>A square photo of your face works best. JPG, PNG or WebP.</span>
+                  <div className={st.rowButtons}>
+                    <button type="button" className={st.primary} disabled={photoBusy} onClick={() => photoInputRef.current?.click()}>
+                      {photoBusy ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} {myPhoto ? "Upload new photo" : "Upload photo"}
+                    </button>
+                    {myPhoto && (
+                      <button type="button" className={st.ghost} disabled={photoBusy} onClick={() => void removePhoto()}>Remove</button>
+                    )}
+                  </div>
                 </div>
-                {[
-                  { label: `${staff.length} total`, color: MUTED },
-                  { label: `${active} active`, color: TEAL },
-                  {
-                    label: `${admins} admin${admins !== 1 ? "s" : ""}`,
-                    color: GOLD,
-                  },
-                ].map((p) => (
-                  <span
-                    key={p.label}
-                    className="rounded-full border px-2.5 py-1 text-[10px] font-semibold"
-                    style={{
-                      color: p.color,
-                      backgroundColor: `${p.color}10`,
-                      borderColor: `${p.color}25`,
-                    }}
-                  >
-                    {p.label}
-                  </span>
-                ))}
               </div>
+              {photoError && <p className={st.error} role="alert"><AlertCircle size={14} /> {photoError}</p>}
+              <input ref={photoInputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadPhoto(file); }} />
 
-              {error && !drawerMode && (
-                <div
-                  className="flex items-center gap-2 rounded-xl border p-3 text-sm"
-                  style={{
-                    color: RED,
-                    backgroundColor: "rgba(248,113,113,0.08)",
-                    borderColor: "rgba(248,113,113,0.25)",
-                  }}
-                >
-                  <AlertCircle size={14} /> {error}
-                </div>
-              )}
-
-              {/* Staff table */}
-              <div
-                className="rounded-2xl border overflow-hidden"
-                style={{ backgroundColor: CARD, borderColor: BORDER }}
-              >
-                {loading ? (
-                  <LoadingRegion label="Loading staff"><SkeletonRows rows={4} /></LoadingRegion>
-                ) : (
-                  <>
-                    <div className="grid gap-3 p-3 md:hidden">
-                      {filtered.map((p) => {
-                        const isSelf = p.id === user?.id;
-                        return (
-                          <article
-                            key={p.id}
-                            onClick={() => openEdit(p)}
-                            className="rounded-2xl border p-4"
-                            style={{
-                              backgroundColor: PANEL,
-                              borderColor: BORDER_SOFT,
-                            }}
-                          >
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="flex min-w-0 items-center gap-3">
-                                <div
-                                  className="grid size-10 shrink-0 place-items-center rounded-xl text-xs font-extrabold"
-                                  style={{
-                                    backgroundColor: "rgba(201,168,76,0.08)",
-                                    color: GOLD,
-                                    border: "1px solid rgba(201,168,76,0.18)",
-                                  }}
-                                >
-                                  {initials(p.full_name || p.email || "")}
-                                </div>
-                                <div className="min-w-0">
-                                  <p
-                                    className="truncate text-sm font-bold"
-                                    style={{ color: TEXT }}
-                                  >
-                                    {p.full_name || "Unnamed user"}
-                                  </p>
-                                  <p
-                                    className="break-anywhere text-xs"
-                                    style={{ color: MUTED }}
-                                  >
-                                    {p.email}
-                                  </p>
-                                  {isSelf && (
-                                    <p
-                                      className="mt-1 text-[10px] font-bold"
-                                      style={{ color: TEAL }}
-                                    >
-                                      You
-                                    </p>
-                                  )}
-                                </div>
-                              </div>
-                              {!isSelf && (
-                                <button
-                                  type="button"
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    void deleteStaffMember(p.id);
-                                  }}
-                                  disabled={deleting}
-                                  className="grid size-10 shrink-0 place-items-center rounded-xl border"
-                                  style={{
-                                    color: RED,
-                                    borderColor: "rgba(248,113,113,0.22)",
-                                    backgroundColor: "rgba(248,113,113,0.07)",
-                                  }}
-                                  aria-label={`Delete ${p.full_name || p.email}`}
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              )}
-                            </div>
-                            <div
-                              className="mt-4 grid grid-cols-2 gap-2"
-                              onClick={(event) => event.stopPropagation()}
-                            >
-                              <div className="rounded-xl bg-white/[.025] p-3">
-                                <p
-                                  className="mb-2 text-[9px] font-bold uppercase tracking-wider"
-                                  style={{ color: DIM }}
-                                >
-                                  Role
-                                </p>
-                                <RoleSelect
-                                  value={p.role}
-                                  disabled={isSelf}
-                                  onChange={(role) =>
-                                    void quickUpdate(p, { role })
-                                  }
-                                />
-                              </div>
-                              <div className="rounded-xl bg-white/[.025] p-3">
-                                <p
-                                  className="mb-2 text-[9px] font-bold uppercase tracking-wider"
-                                  style={{ color: DIM }}
-                                >
-                                  Status
-                                </p>
-                                <div className="flex items-center gap-2">
-                                  <Toggle
-                                    checked={p.is_active}
-                                    disabled={isSelf}
-                                    onChange={(is_active) =>
-                                      void quickUpdate(p, { is_active })
-                                    }
-                                  />
-                                  <span
-                                    className="text-xs font-semibold"
-                                    style={{ color: p.is_active ? TEAL : RED }}
-                                  >
-                                    {p.is_active ? "Active" : "Inactive"}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                            <div
-                              className="mt-3 flex items-center justify-between border-t pt-3 text-xs"
-                              style={{ borderColor: BORDER_SOFT, color: MUTED }}
-                            >
-                              <span>Last sign in</span>
-                              <span>{dateLabel(p.last_sign_in_at)}</span>
-                            </div>
-                          </article>
-                        );
-                      })}
-                    </div>
-                    <StackedTable className="hidden md:block">
-                      <table className="w-full border-separate border-spacing-0">
-                        <thead>
-                          <tr style={{ backgroundColor: "var(--background-subtle)" }}>
-                            {[
-                              "Staff Member",
-                              "Role",
-                              "Status",
-                              "Last Sign In",
-                              "",
-                            ].map((h) => (
-                              <th
-                                key={h}
-                                className="border-b px-4 py-3 text-left text-[10px] font-bold uppercase tracking-[0.09em]"
-                                style={{ color: DIM, borderColor: BORDER_SOFT }}
-                              >
-                                {h}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {filtered.map((p) => {
-                            const isSelf = p.id === user?.id;
-                            return (
-                              <tr
-                                key={p.id}
-                                onClick={() => openEdit(p)}
-                                className="cursor-pointer transition-colors"
-                                onMouseEnter={(e) =>
-                                  (e.currentTarget.style.backgroundColor =
-                                    "var(--surface-2)")
-                                }
-                                onMouseLeave={(e) =>
-                                  (e.currentTarget.style.backgroundColor =
-                                    "transparent")
-                                }
-                              >
-                                <td
-                                  className="border-b px-4 py-3"
-                                  style={{ borderColor: BORDER_SOFT }}
-                                >
-                                  <div className="flex items-center gap-3">
-                                    <div
-                                      className="w-8 h-8 rounded-xl flex items-center justify-center text-xs font-extrabold flex-shrink-0"
-                                      style={{
-                                        backgroundColor:
-                                          "rgba(201,168,76,0.08)",
-                                        color: GOLD,
-                                        border:
-                                          "1px solid rgba(201,168,76,0.18)",
-                                      }}
-                                    >
-                                      {initials(p.full_name || p.email || "")}
-                                    </div>
-                                    <div className="min-w-0">
-                                      <p
-                                        className="text-sm font-bold truncate"
-                                        style={{ color: TEXT }}
-                                      >
-                                        {p.full_name || "—"}
-                                      </p>
-                                      <p
-                                        className="text-[11px] truncate"
-                                        style={{ color: MUTED }}
-                                      >
-                                        {p.email}
-                                      </p>
-                                      {isSelf && (
-                                        <p
-                                          className="text-[10px] font-bold"
-                                          style={{ color: TEAL }}
-                                        >
-                                          You
-                                        </p>
-                                      )}
-                                    </div>
-                                  </div>
-                                </td>
-
-                                <td
-                                  className="border-b px-4 py-3"
-                                  style={{ borderColor: BORDER_SOFT }}
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  <RoleSelect
-                                    value={p.role}
-                                    disabled={isSelf}
-                                    onChange={(r) =>
-                                      void quickUpdate(p, { role: r })
-                                    }
-                                  />
-                                </td>
-
-                                <td
-                                  className="border-b px-4 py-3"
-                                  style={{ borderColor: BORDER_SOFT }}
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  <div className="flex items-center gap-2">
-                                    <Toggle
-                                      checked={p.is_active}
-                                      disabled={isSelf}
-                                      onChange={(v) =>
-                                        void quickUpdate(p, { is_active: v })
-                                      }
-                                    />
-                                    <span
-                                      className="text-xs font-semibold"
-                                      style={{
-                                        color: p.is_active ? TEAL : RED,
-                                      }}
-                                    >
-                                      {p.is_active ? "Active" : "Inactive"}
-                                    </span>
-                                  </div>
-                                </td>
-
-                                <td
-                                  className="border-b px-4 py-3 text-xs"
-                                  style={{
-                                    borderColor: BORDER_SOFT,
-                                    color: MUTED,
-                                  }}
-                                >
-                                  {dateLabel(p.last_sign_in_at)}
-                                </td>
-
-                                <td
-                                  className="border-b px-4 py-3 text-right"
-                                  style={{ borderColor: BORDER_SOFT }}
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  <div className="flex items-center justify-end gap-2">
-                                    {!isSelf && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          void deleteStaffMember(p.id)
-                                        }
-                                        disabled={deleting}
-                                        className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold outline-none transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-red-300/30"
-                                        style={{
-                                          color: RED,
-                                          borderColor: "rgba(248,113,113,0.22)",
-                                          backgroundColor:
-                                            "rgba(248,113,113,0.07)",
-                                        }}
-                                      >
-                                        <Trash2 size={11} /> Delete
-                                      </button>
-                                    )}
-                                    <button
-                                      type="button"
-                                      onClick={() => openEdit(p)}
-                                      className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold outline-none transition hover:brightness-110 focus-visible:ring-2 focus-visible:ring-[#C9A84C]/35"
-                                      style={{
-                                        color: GOLD,
-                                        borderColor: "rgba(201,168,76,0.2)",
-                                        backgroundColor:
-                                          "rgba(201,168,76,0.05)",
-                                      }}
-                                    >
-                                      <UserCog size={11} /> Edit
-                                    </button>
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                      {filtered.length === 0 && (
-                        <div
-                          className="py-14 text-center text-sm"
-                          style={{ color: MUTED }}
-                        >
-                          {query
-                            ? "No staff match this search."
-                            : "No staff yet. Click Add Staff to get started."}
-                        </div>
-                      )}
-                    </StackedTable>
-                  </>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* ══════════ DRAWER ══════════ */}
-        {drawerMode && (
-          <StaffDrawer
-            mode={drawerMode}
-            form={form}
-            saving={saving}
-            deleting={deleting}
-            error={error}
-            isSelf={form.id === user?.id}
-            onChange={(p) => setForm((c) => ({ ...c, ...p }))}
-            onClose={() => setDrawerMode(null)}
-            onSave={saveStaff}
-            onDelete={() => void deleteStaffMember(form.id)}
-          />
-        )}
-        {passwordModalOpen && (
-          <div
-            className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="password-title"
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget && !passwordSaving)
-                setPasswordModalOpen(false);
-            }}
-          >
-            <div
-              className="w-full max-w-md rounded-2xl border p-5"
-              style={{
-                backgroundColor: CARD,
-                borderColor: "rgba(201,168,76,.25)",
-              }}
-            >
-              <div className="flex items-center justify-between">
-                <h2
-                  id="password-title"
-                  className="text-lg font-bold"
-                  style={{ color: TEXT }}
-                >
-                  Change password
-                </h2>
-                <button
-                  aria-label="Close"
-                  disabled={passwordSaving}
-                  onClick={() => setPasswordModalOpen(false)}
-                >
-                  <X size={18} style={{ color: MUTED }} />
+              <label className={st.field}>
+                <span>Display name</span>
+                <input value={nameEdit} onChange={(event) => { setNameEdit(event.target.value); setNameSaved(false); }} maxLength={80} />
+              </label>
+              <label className={st.field}>
+                <span>Email</span>
+                <input value={myEmail} disabled />
+                <small>Your email is how you sign in, so it can’t be changed here.</small>
+              </label>
+              {nameError && <p className={st.error} role="alert"><AlertCircle size={14} /> {nameError}</p>}
+              <div className={st.foot}>
+                {nameSaved && <span className={st.saved}><Check size={14} /> Saved</span>}
+                <button type="button" className={st.primary} disabled={nameSaving || !nameEdit.trim() || nameEdit.trim() === myName} onClick={() => void saveName()}>
+                  {nameSaving ? <Loader2 size={14} className="animate-spin" /> : null} Save changes
                 </button>
               </div>
-              <form onSubmit={changePassword} className="mt-5 space-y-4">
-                {[
-                  {
-                    label: "Current password",
-                    value: currentPassword,
-                    setValue: setCurrentPassword,
-                    autoComplete: "current-password",
-                  },
-                  {
-                    label: "New password",
-                    value: newPassword,
-                    setValue: setNewPassword,
-                    autoComplete: "new-password",
-                  },
-                  {
-                    label: "Confirm new password",
-                    value: confirmNewPassword,
-                    setValue: setConfirmNewPassword,
-                    autoComplete: "new-password",
-                  },
-                ].map((field, index) => (
-                  <label key={field.label} className="block">
-                    <span
-                      className="mb-2 block text-xs font-bold"
-                      style={{ color: DIM }}
-                    >
-                      {field.label}
-                    </span>
-                    <span className="relative block">
-                      <input
-                        ref={index === 0 ? passwordInputRef : undefined}
-                        required
-                        type={showPasswords ? "text" : "password"}
-                        value={field.value}
-                        onChange={(event) => {
-                          field.setValue(event.target.value);
-                          setPasswordError(null);
-                        }}
-                        autoComplete={field.autoComplete}
-                        disabled={passwordSaving}
-                        className="h-11 w-full rounded-xl border px-3 pr-10 text-sm"
-                        style={{
-                          backgroundColor: PANEL,
-                          borderColor: BORDER,
-                          color: TEXT,
-                        }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPasswords((value) => !value)}
-                        className="absolute right-3 top-3"
-                        aria-label={
-                          showPasswords ? "Hide passwords" : "Show passwords"
-                        }
-                      >
-                        {showPasswords ? (
-                          <EyeOff size={16} />
-                        ) : (
-                          <Eye size={16} />
-                        )}
-                      </button>
-                    </span>
+            </section>
+
+            <section className={st.section} aria-labelledby="security-title">
+              <p className={st.sectionKicker}>Sign-in &amp; security</p>
+              <h2 id="security-title">Keep your account safe</h2>
+              <p className={st.hint}>Use a password you don’t use anywhere else.</p>
+              <form onSubmit={(event) => void changePassword(event)}>
+                <label className={st.field}>
+                  <span>Current password</span>
+                  <input ref={passwordInputRef} type={showPasswords ? "text" : "password"} autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />
+                </label>
+                <div className={st.twoFields}>
+                  <label className={st.field}>
+                    <span>New password</span>
+                    <input type={showPasswords ? "text" : "password"} autoComplete="new-password" placeholder="At least 8 characters" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
                   </label>
-                ))}
-                <p className="text-xs" style={{ color: MUTED }}>
-                  Use at least 8 characters. New and confirmation passwords must
-                  match.
-                </p>
-                {passwordError && (
-                  <p role="alert" className="text-xs" style={{ color: RED }}>
-                    {passwordError}
-                  </p>
-                )}
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    disabled={passwordSaving}
-                    onClick={() => setPasswordModalOpen(false)}
-                    className="rounded-xl border px-4 py-2 text-sm"
-                    style={{ borderColor: BORDER, color: MUTED }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={
-                      passwordSaving ||
-                      !currentPassword ||
-                      newPassword.length < 8 ||
-                      newPassword !== confirmNewPassword
-                    }
-                    className="rounded-xl px-4 py-2 text-sm font-bold disabled:opacity-40"
-                    style={{ backgroundColor: GOLD, color: "var(--background)" }}
-                  >
-                    {passwordSaving ? "Changing…" : "Change password"}
+                  <label className={st.field}>
+                    <span>Confirm new password</span>
+                    <input type={showPasswords ? "text" : "password"} autoComplete="new-password" placeholder="Type it again" value={confirmNewPassword} onChange={(event) => setConfirmNewPassword(event.target.value)} />
+                  </label>
+                </div>
+                <ul className={st.rules}>
+                  {passwordChecks.map((check) => <li key={check.label} data-ok={check.ok || undefined}>{check.ok ? <Check size={12} /> : <span className={st.ring} />}{check.label}</li>)}
+                  <li><button type="button" className={st.linkButton} onClick={() => setShowPasswords((v) => !v)}>{showPasswords ? <EyeOff size={13} /> : <Eye size={13} />} {showPasswords ? "Hide" : "Show"} passwords</button></li>
+                </ul>
+                {passwordError && <p className={st.error} role="alert"><AlertCircle size={14} /> {passwordError}</p>}
+                <div className={st.foot}>
+                  {passwordSaved && <span className={st.saved}><Check size={14} /> Password changed</span>}
+                  <button type="submit" className={st.primary} disabled={passwordSaving}>
+                    {passwordSaving ? <Loader2 size={14} className="animate-spin" /> : <LockKeyhole size={14} />} Change password
                   </button>
                 </div>
               </form>
+              <dl className={st.facts}>
+                <div><dt>Access level</dt><dd>{roleLabel(myRole)}</dd></div>
+                <div><dt>Account created</dt><dd>{dateLabel(profile?.created_at ?? null)}</dd></div>
+                <div><dt>Last sign-in</dt><dd>{dateLabel(profile?.last_sign_in_at ?? null)}</dd></div>
+              </dl>
+            </section>
+
+          </div>
+        </div>
+      ) : (
+        <div key="staff" className={st.panel}>
+          <div className={st.strip}>
+            <div className={st.cell}><span className={st.kicker}>Staff</span><b className={st.big}>{loading ? "–" : counts.total}</b><span className={st.sub}>people with access</span></div>
+            <div className={st.cell}><span className={st.kicker}>Active</span><b className={st.big}>{loading ? "–" : counts.active}</b><span className={st.sub}>can sign in now</span></div>
+            <div className={st.cell}><span className={st.kicker}>Admins</span><b className={st.big}>{loading ? "–" : counts.admins}</b><span className={st.sub}>can manage staff</span></div>
+            <div className={st.cell}><span className={st.kicker}>Never signed in</span><b className={st.big}>{loading ? "–" : neverSignedIn.length}</b><span className={st.sub}>{neverSignedIn.length ? neverSignedIn.map((s) => s.full_name || s.email).join(", ") : "everyone has signed in"}</span></div>
+          </div>
+
+          <div className={st.staffHead}>
+            <div>
+              <h2>Staff &amp; access</h2>
+              <p>Who can sign in to the dashboard, and what they can change.</p>
+            </div>
+            <div className={st.staffTools}>
+              <label className={st.search}>
+                <Search size={15} aria-hidden="true" />
+                <input aria-label="Search staff" placeholder="Search staff" value={query} onChange={(event) => setQuery(event.target.value)} />
+              </label>
+              <button type="button" className={st.iconButton} onClick={() => void load(true)} aria-label="Refresh staff list"><RefreshCw size={15} /></button>
+              <button type="button" className={st.primary} onClick={openCreate}><Plus size={15} /> Add staff</button>
             </div>
           </div>
-        )}
-      </div>
+          <p className={st.legend}>
+            <span><b>Admin</b> everything, including staff and settings</span>
+            <span><b>Editor</b> leads, campaigns and blogs</span>
+            <span><b>Viewer</b> read only</span>
+          </p>
+          {error && !drawerMode && <p className={st.error} role="alert"><AlertCircle size={14} /> {error}</p>}
+
+          <div className={st.staffList} role="table" aria-label="Staff members">
+            <div className={st.staffRowHead} role="row">
+              <span role="columnheader" aria-label="Photo" />
+              <span role="columnheader">Person</span>
+              <span role="columnheader">Role</span>
+              <span role="columnheader">Status</span>
+              <span role="columnheader">Last sign-in</span>
+              <span role="columnheader" aria-label="Actions" />
+            </div>
+            {loading ? (
+              <SkeletonRows rows={4} />
+            ) : filtered.length === 0 ? (
+              <p className={st.emptyRow}>{query ? "Nobody matches that search." : "No staff yet."}</p>
+            ) : (
+              filtered.map((member) => {
+                const self = member.id === user?.id;
+                return (
+                  <div key={member.id} className={st.staffRow} role="row">
+                    <span role="cell"><PersonAvatar name={member.full_name || member.email} src={member.avatar_url} size={38} /></span>
+                    <span role="cell" className={st.who}>
+                      <b>{member.full_name || "Unnamed"}{self && <em>You</em>}</b>
+                      <span>{member.email}</span>
+                    </span>
+                    <span role="cell">
+                      <select
+                        aria-label={`Role for ${member.full_name || member.email}`}
+                        className={st.roleSelect}
+                        value={member.role}
+                        disabled={self}
+                        onChange={(event) => void quickUpdate(member, { role: event.target.value as Role })}
+                      >
+                        <option value="admin">Admin</option>
+                        <option value="editor">Editor</option>
+                        <option value="viewer">Viewer</option>
+                      </select>
+                    </span>
+                    <span role="cell" className={st.status} data-active={member.is_active || undefined}>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={member.is_active}
+                        aria-label={`${member.is_active ? "Turn off" : "Turn on"} access for ${member.full_name || member.email}`}
+                        disabled={self}
+                        className={st.switch}
+                        onClick={() => void quickUpdate(member, { is_active: !member.is_active })}
+                      />
+                      {member.is_active ? "Active" : "Off"}
+                    </span>
+                    <span role="cell" className={st.last}>{member.last_sign_in_at ? relativeDay(new Date(member.last_sign_in_at)) : "Never signed in"}</span>
+                    <span role="cell" className={st.rowActions}>
+                      <button type="button" onClick={() => openEdit(member)}>Edit</button>
+                      {!self && <button type="button" className={st.danger} onClick={() => setRemoving(member)}>Remove</button>}
+                    </span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {drawerMode && (
+        <StaffDrawer
+          mode={drawerMode}
+          form={form}
+          saving={saving}
+          deleting={deleting}
+          error={error}
+          isSelf={form.id === user?.id}
+          onChange={(p) => setForm((c) => ({ ...c, ...p }))}
+          onClose={() => setDrawerMode(null)}
+          onSave={saveStaff}
+          onDelete={() => void deleteStaffMember(form.id)}
+        />
+      )}
+      <DestructiveConfirmDialog
+        open={Boolean(removing)}
+        title={`Remove ${removing?.full_name || removing?.email || "this person"}?`}
+        description="They will no longer be able to sign in to the dashboard. This cannot be undone."
+        confirmLabel="Remove"
+        loading={deleting}
+        loadingLabel="Removing…"
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => void deleteStaffMember(removing?.id).then(() => setRemoving(null))}
+      />
     </div>
   );
 }

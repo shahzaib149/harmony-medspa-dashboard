@@ -21,6 +21,8 @@ import { blogSiteUrl } from "@/lib/blogs/seo";
 import { imageSourceForSite, type BlogStatus, type BlogSummary } from "@/lib/blogs/types";
 import { useBlogLifecycle, type BlogLifecycleTarget } from "./useBlogLifecycle";
 import s from "./library.module.css";
+import PersonAvatar from "@/components/ui/PersonAvatar";
+import { useTeam } from "@/lib/team/use-team";
 
 type Tab = "All" | "Draft" | "In Review" | "Published" | "Archived";
 type Sort = "newest" | "oldest" | "title";
@@ -73,9 +75,6 @@ function readMinutes(words: number) {
   return Math.max(1, Math.round(words / 230));
 }
 
-function initials(name: string) {
-  return name.split(/\s+/).filter(Boolean).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "H";
-}
 
 function Spark({ values }: { values: number[] }) {
   if (values.length < 2 || !values.some((value) => value > 0)) return <span className={s.sparkEmpty} aria-hidden="true" />;
@@ -288,8 +287,9 @@ function TopicMenu({ value, options, counts, onChange }: {
   );
 }
 
-function ArticleRow({ blog, canManage, canDelete, publicBase, onRequest }: {
+function ArticleRow({ blog, canManage, canDelete, publicBase, onRequest, photo }: {
   blog: BlogSummary;
+  photo: string | null;
   canManage: boolean;
   canDelete: boolean;
   publicBase: string;
@@ -321,7 +321,7 @@ function ArticleRow({ blog, canManage, canDelete, publicBase, onRequest }: {
         <div className={s.meta}>
           {when && (
             <span className={s.who}>
-              {who && <span className={s.avatar} aria-hidden="true">{initials(blog.updatedBy)}</span>}
+              {who && <PersonAvatar name={blog.updatedBy} src={photo} size={22} />}
               {isLive ? "Published" : "Edited"} {when}{who ? ` by ${who}` : ""}
             </span>
           )}
@@ -359,6 +359,7 @@ export default function BlogsClient({ canManage, canDelete, siteUrl }: { canMana
   const [sort, setSort] = useState<Sort>("newest");
   const [toast, setToast] = useState<{ variant: "success" | "warning" | "danger"; message: string } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const { photoFor } = useTeam();
   const lifecycle = useBlogLifecycle({
     onToast: setToast,
     onChanged: (blog) => setBlogs((current) => current.map((item) => item.id === blog.id
@@ -453,8 +454,6 @@ export default function BlogsClient({ canManage, canDelete, siteUrl }: { canMana
 
   const tabs: Tab[] = ["All", "Draft", "In Review", "Published", ...(counts.Archived ? ["Archived" as const] : [])];
   const tabCount = (item: Tab) => item === "All" ? counts.all : counts[item];
-  const inProgress = counts.Draft + counts["In Review"];
-  const meterTotal = Math.max(1, counts.Published + inProgress);
   const filtered = Boolean(needle) || category !== "All";
 
   // Real numbers for the strip under the header.
@@ -652,6 +651,7 @@ export default function BlogsClient({ canManage, canDelete, siteUrl }: { canMana
                   canDelete={canDelete}
                   publicBase={publicBase}
                   onRequest={lifecycle.request}
+                  photo={photoFor(blog.updatedBy)}
                 />
               ))}
             </div>

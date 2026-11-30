@@ -23,6 +23,8 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Toast } from "@/components/ui/Toast";
 import { useBlogLifecycle } from "@/app/blogs/useBlogLifecycle";
 import a from "./article.module.css";
+import PersonAvatar from "@/components/ui/PersonAvatar";
+import { useTeam } from "@/lib/team/use-team";
 
 const STATE: Record<BlogStatus, { label: string; className: string }> = {
   Published: { label: "Live on website", className: a.live },
@@ -42,9 +44,6 @@ function formatDate(value: string | null) {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(date);
 }
 
-function initials(name: string) {
-  return name.split(/\s+/).filter(Boolean).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "H";
-}
 
 function wordCount(blocks: BlogContentBlock[]) {
   return blocks.reduce((total, block) => {
@@ -160,6 +159,7 @@ export default function BlogPreview({
   siteUrl?: string;
 }) {
   const router = useRouter();
+  const { photoFor } = useTeam();
   const [blog, setBlog] = useState(initialBlog);
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -335,7 +335,7 @@ export default function BlogPreview({
           <h1 className={a.title}>{blog.title || "Untitled article"}</h1>
           {blog.excerpt && <p className={a.dek}>{blog.excerpt}</p>}
           <div className={a.byline}>
-            {author && <span className={a.avatar} aria-hidden="true">{initials(author)}</span>}
+            {author && <PersonAvatar name={author} src={photoFor(author)} size={30} />}
             <span>
               {published ? "Published" : "Edited"} <b>{formatDate(published ? blog.publishedAt || blog.updatedAt : blog.updatedAt)}</b>
               {firstName ? ` by ${author}` : ""}
@@ -404,8 +404,8 @@ export default function BlogPreview({
                 : <span className={a.muted}>None yet</span>}</dd>
             </div>
             <div className={a.item}><dt>Related articles</dt><dd>{blog.relatedArticleUrls.length ? `${blog.relatedArticleUrls.length} linked` : <span className={a.muted}>None linked</span>}</dd></div>
-            <div className={a.item}><dt>Created</dt><dd>{formatDate(blog.createdAt)}{blog.createdBy ? ` by ${blog.createdBy}` : ""}</dd></div>
-            <div className={a.item}><dt>Last edited</dt><dd>{formatDate(blog.updatedAt)}{blog.updatedBy ? ` by ${blog.updatedBy}` : ""}</dd></div>
+            <div className={a.item}><dt>Created</dt><dd className={a.person}>{blog.createdBy && <PersonAvatar name={blog.createdBy} src={photoFor(blog.createdBy)} size={22} />}<span>{formatDate(blog.createdAt)}{blog.createdBy ? ` by ${blog.createdBy}` : ""}</span></dd></div>
+            <div className={a.item}><dt>Last edited</dt><dd className={a.person}>{blog.updatedBy && <PersonAvatar name={blog.updatedBy} src={photoFor(blog.updatedBy)} size={22} />}<span>{formatDate(blog.updatedAt)}{blog.updatedBy ? ` by ${blog.updatedBy}` : ""}</span></dd></div>
           </dl>
 
           <div className={a.ready}>

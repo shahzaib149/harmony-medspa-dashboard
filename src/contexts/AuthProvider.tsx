@@ -8,6 +8,7 @@ import { can as canRole, isRole, type Profile, type Role } from "@/lib/auth/perm
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { clearDashboardDataCache } from "@/lib/dashboard-data-cache";
+import { PROFILE_UPDATED_EVENT } from "@/lib/team/profile-events";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -89,6 +90,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       listener.subscription.unsubscribe();
     };
   }, [authConfigured, loadProfile, shouldLoadAuth, supabase]);
+
+  // Name or photo changed in Settings: update the signed-in profile straight away.
+  useEffect(() => {
+    const apply = (event: Event) => {
+      const patch = (event as CustomEvent<Partial<Profile>>).detail;
+      setProfile((current) => (current ? { ...current, ...patch } : current));
+    };
+    window.addEventListener(PROFILE_UPDATED_EVENT, apply);
+    return () => window.removeEventListener(PROFILE_UPDATED_EVENT, apply);
+  }, []);
 
   const signOut = useCallback(async () => {
     if (!authConfigured) return;

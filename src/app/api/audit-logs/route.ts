@@ -42,7 +42,7 @@ type QueryOptions = {
   resourceType: string | null;
 };
 
-function applyFilters<T extends { eq: (column: string, value: string) => T; gte: (column: string, value: string) => T; lt: (column: string, value: string) => T; or: (filters: string) => T }>(query: T, options: QueryOptions) {
+function applyFilters<T extends { eq: (column: string, value: string) => T; in: (column: string, values: string[]) => T; gte: (column: string, value: string) => T; lt: (column: string, value: string) => T; or: (filters: string) => T }>(query: T, options: QueryOptions) {
   let next = query;
   if (options.search) {
     const term = safeSearch(options.search);
@@ -54,11 +54,39 @@ function applyFilters<T extends { eq: (column: string, value: string) => T; gte:
   if (toRange) next = next.lt("created_at", toRange.endExclusive.toISOString());
   if (options.user) next = next.eq("actor_user_id", options.user);
   if (options.role) next = next.eq("actor_role", options.role);
-  if (options.category) next = next.eq("category", options.category);
+  if (options.category) {
+    const categories = options.category.split(",").filter(Boolean);
+    next = categories.length > 1 ? next.in("category", categories) : next.eq("category", categories[0]);
+  }
   if (options.action) next = next.eq("action", options.action);
   if (options.result) next = next.eq("result", options.result);
   if (options.resourceType) next = next.eq("resource_type", options.resourceType);
   return next;
+}
+
+export type AuditChange = { field: string; from: string | null; to: string | null };
+
+// Fields that read well in one line ("moved X from Contacted to Booked"). Values come from
+// sanitizeAuditData, so redacted fields never appear.
+const SENTENCE_FIELDS = ["status", "lead_type", "attention_status", "role", "is_active", "replied", "gift_card_status", "step", "campaign_step", "delivery_status"];
+
+function shortValue(value: unknown): string | null {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "string" || typeof value === "number") return String(value).slice(0, 60);
+  return null;
+}
+
+function summarizeChange(before: unknown, after: unknown): AuditChange | null {
+  const b = (sanitizeAuditData(before) ?? {}) as Record<string, unknown>;
+  const a = (sanitizeAuditData(after) ?? {}) as Record<string, unknown>;
+  for (const field of SENTENCE_FIELDS) {
+    if (!(field in a) && !(field in b)) continue;
+    const from = shortValue(b[field]);
+    const to = shortValue(a[field]);
+    if (from !== to) return { field, from, to };
+  }
+  return null;
 }
 
 async function exactCount(column?: string, value?: string, since?: string) {
@@ -104,7 +132,7 @@ export async function GET(request: Request) {
     resourceType: clean(url.searchParams.get("resourceType"), 80),
   };
 
-  if (options.category && !AUDIT_CATEGORIES.includes(options.category as AuditCategory)) return Response.json({ error: "Invalid category" }, { status: 400 });
+  if (options.category && !options.category.split(",").every((item) => AUDIT_CATEGORIES.includes(item as AuditCategory))) return Response.json({ error: "Invalid category" }, { status: 400 });
   if (options.result && !AUDIT_RESULTS.includes(options.result as "success" | "failed")) return Response.json({ error: "Invalid result" }, { status: 400 });
   if (options.role && !["admin", "editor", "viewer"].includes(options.role)) return Response.json({ error: "Invalid role" }, { status: 400 });
   if (options.dateFrom && !isClinicDateValue(options.dateFrom)) return Response.json({ error: "Invalid From date" }, { status: 400 });
@@ -116,7 +144,7 @@ export async function GET(request: Request) {
   const to = from + limit - 1;
   const listColumns = format === "csv"
     ? "id,created_at,actor_user_id,actor_name,actor_email_masked,actor_role,action,category,resource_type,resource_id,resource_label,summary,before_data,after_data,metadata,result,request_id,source,user_agent,ip_hash"
-    : "id,created_at,actor_user_id,actor_name,actor_email_masked,actor_role,action,category,resource_type,resource_id,resource_label,summary,result,request_id,source";
+    : "id,created_at,actor_user_id,actor_name,actor_email_masked,actor_role,action,category,resource_type,resource_id,resource_label,summary,result,request_id,source,before_data,after_data";
   let query = service
     .from("audit_logs")
     .select(listColumns, { count: "exact" })
@@ -144,9 +172,11 @@ export async function GET(request: Request) {
   try {
     const payload = await withCache(cacheKey, AUDIT_LOGS_TTL, async () => {
       const startOfToday = clinicDateToUtcRange(clinicDateValue())!.start;
-      const [listResult, today, access, leadChanges, failed, profilesResult] = await Promise.all([
+      const weekAgo = new Date(startOfToday.getTime() - 6 * 86_400_000);
+      const [listResult, today, week, access, leadChanges, failed, profilesResult] = await Promise.all([
         query,
         safeExactCount(undefined, undefined, startOfToday.toISOString()),
+        safeExactCount(undefined, undefined, weekAgo.toISOString()),
         safeExactCount("category", "authentication"),
         safeExactCount("category", "leads"),
         safeExactCount("result", "failed"),
@@ -157,12 +187,13 @@ export async function GET(request: Request) {
       const rows = (data ?? []) as unknown as AuditLogRecord[];
       const items = rows.map((item) => ({
         ...item,
+        change: summarizeChange(item.before_data, item.after_data),
         before_data: null,
         after_data: null,
         metadata: null,
         user_agent: null,
         ip_hash: null,
-      })) as AuditLogRecord[];
+      })) as Array<AuditLogRecord & { change: AuditChange | null }>;
       const profiles = profilesResult.data;
 
       return {
@@ -174,7 +205,7 @@ export async function GET(request: Request) {
         visibleTo: from + items.length,
         hasPreviousPage: page > 1,
         hasNextPage: from + items.length < (count ?? 0),
-        summary: { today, access, leadChanges, failed },
+        summary: { today, week, access, leadChanges, failed },
         users: (profiles ?? []).map((profile) => ({ id: profile.id, name: profile.full_name || profile.email || "Staff member", role: profile.role })),
       };
     });

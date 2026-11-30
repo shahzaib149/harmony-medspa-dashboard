@@ -11,7 +11,7 @@ export default async function AuditLogPage() {
   if (!profile?.is_active || profile.role !== "admin") redirect("/dashboard?error=access-denied");
 
   return (
-    <DashboardLayout title="Audit Log" subtitle="Review account access and important changes made across the Harmony Dashboard.">
+    <DashboardLayout title="Audit Log" subtitle="Every change made in the dashboard." titleInPage>
       <AuditLogClient />
     </DashboardLayout>
   );

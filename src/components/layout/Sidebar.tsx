@@ -172,7 +172,12 @@ const Sidebar = forwardRef<HTMLElement, SidebarProps>(function Sidebar(
 
       <div className={`mobile-safe-bottom ${sh.footer}`}>
         <div className={sh.user}>
-          <span className={sh.avatar} aria-hidden="true">{displayName ? initials(displayName) : ""}</span>
+          <span className={sh.avatar} aria-hidden="true" style={profile?.avatar_url ? { overflow: "hidden", padding: 0 } : undefined}>
+            {profile?.avatar_url
+              // eslint-disable-next-line @next/next/no-img-element
+              ? <img src={profile.avatar_url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "inherit" }} />
+              : displayName ? initials(displayName) : ""}
+          </span>
           <div className="min-w-0 flex-1">
             <p className={sh.userName}>{displayName || <Skeleton className="h-3.5 w-28 rounded-full" />}</p>
             {role ? <span className={sh.role}>{formatRole(role)}</span> : null}
