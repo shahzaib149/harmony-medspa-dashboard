@@ -1,20 +1,19 @@
 import DashboardLayout from "@/components/layout/DashboardLayout";
-import s from "@/components/reactivation/reactivation.module.css";
+import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
+import d from "@/components/reactivation/dormant.module.css";
 
 export default function Loading() {
   return (
-    <DashboardLayout title="Dormant patients" subtitle="Reconnect thoughtfully. Review, enroll, and follow each patient's return.">
-      <div className={s.workspace} role="status" aria-live="polite">
-        <span className={s.srOnly}>Loading patient directory</span>
-        <div className={s.hero}>
-          <div className={s.heroCopy}><div className="grid gap-4"><span className={s.skeleton} style={{ width: 140, height: 10 }} /><span className={s.skeleton} style={{ width: "min(420px,90%)", height: 34 }} /><span className={s.skeleton} style={{ width: "min(360px,80%)", height: 12 }} /></div></div>
-          <div className={s.heroStats}>{[0, 1, 2, 3].map((i) => <div key={i} className={s.stat}><span className={s.skeleton} style={{ width: 54, height: 26 }} /><span className={s.skeleton} style={{ width: 100, height: 10, marginTop: 10 }} /></div>)}</div>
+    <DashboardLayout title="Dormant Patients" subtitle="Past patients who haven't been back." titleInPage>
+      <LoadingRegion label="Loading patient directory" className={d.page}>
+        <div className="grid gap-3"><Skeleton className="h-3 w-24 rounded-full" /><Skeleton className="h-9 w-72 rounded-xl" /><Skeleton className="h-3 w-96 max-w-full rounded-full" /></div>
+        <div className={d.strip}>{[0, 1, 2, 3, 4].map((i) => <div key={i} className={d.cell}><Skeleton className="h-2.5 w-20 rounded-full" /><Skeleton className="mt-3 h-8 w-16 rounded-lg" /><Skeleton className="mt-3 h-2.5 w-28 rounded-full" /></div>)}</div>
+        <Skeleton className="mb-5 h-9 w-full rounded-xl" />
+        <div className={d.split}>
+          <div className="grid content-start gap-2 p-4">{[0, 1, 2, 3, 4, 5, 6].map((i) => <Skeleton key={i} className="h-12 w-full rounded-xl" />)}</div>
+          <div className="grid content-start gap-4 p-7"><Skeleton className="h-14 w-72 rounded-2xl" /><Skeleton className="h-9 w-2/3 rounded-xl" /><Skeleton className="h-28 w-full rounded-2xl" /></div>
         </div>
-        <div className={s.panel}>
-          <div className={s.toolbar}><span className={s.skeleton} style={{ width: 160, height: 14 }} /><span className={s.skeleton} style={{ width: 230, height: 42 }} /></div>
-          <div className="grid gap-0">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="flex items-center gap-4 border-t px-5 py-4" style={{ borderColor: "var(--border-subtle)" }}><span className={s.skeleton} style={{ width: 34, height: 34, borderRadius: 11 }} /><span className={s.skeleton} style={{ width: "22%", height: 12 }} /><span className={s.skeleton} style={{ width: "26%", height: 12 }} /><span className={s.skeleton} style={{ width: "12%", height: 12 }} /></div>)}</div>
-        </div>
-      </div>
+      </LoadingRegion>
     </DashboardLayout>
   );
 }

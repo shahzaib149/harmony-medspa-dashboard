@@ -73,13 +73,25 @@ export async function workspace(all = false): Promise<Workspace> {
   const nurture = await activeNurtureContacts();
   return { patients: patients.map(p => mapPatient(p,enrollments,nurture)), campaigns: meta.campaigns, unsubscribeReady: isUnsubscribeConfigured(), source: !all && meta.hasView ? VIEW : all ? "Patients table · custom filters" : "Eligible patients · 90+ days away" };
 }
+// Fetches only the given records (RECORD_ID() filter, in small batches) instead of whole tables.
+async function recordsById(table: string, ids: string[]) {
+  const unique = [...new Set(ids.filter(id => /^rec\w{14}$/.test(id)))];
+  const batches: string[][] = [];
+  for (let i = 0; i < unique.length; i += 40) batches.push(unique.slice(i, i + 40));
+  const results = await Promise.all(batches.map(batch => records(table, new URLSearchParams({ filterByFormula: "OR(" + batch.map(recordId => "RECORD_ID()='" + recordId + "'").join(",") + ")" }))));
+  return results.flat();
+}
+// One patient's profile: the patient, their enrollments and the messages linked to either.
+// Follows the patient's own link fields, so it no longer downloads the whole enrollment and message tables.
 export async function patientDetail(id: string) {
   if (!/^rec\w{14}$/.test(id)) throw new ReactivationError("Invalid patient ID.",400);
   const ids = tables();
   const record = await (await request(`${ids.patients}/${id}`)).json() as AirtableRecord;
-  const enrollments = (await records(ids.enrollments)).map(mapEnrollment).filter(e => e.patientIds.includes(id));
+  const enrollmentRecords = await recordsById(ids.enrollments, linkedIds(record.fields["Reactivation Enrollments"]));
+  const enrollments = enrollmentRecords.map(mapEnrollment).filter(e => e.patientIds.includes(id));
   const enrollmentIds = new Set(enrollments.map(e => e.id));
-  const messages = (await records("Message Log")).map(mapMessage).filter(m => m.patientIds.includes(id) || m.enrollmentIds.some(e => enrollmentIds.has(e))).sort((a,b) => Date.parse(b.sentAt)-Date.parse(a.sentAt));
+  const messageIds = [...linkedIds(record.fields.Messages), ...enrollmentRecords.flatMap(e => linkedIds(e.fields["Message Log"]))];
+  const messages = (await recordsById("Message Log", messageIds)).map(mapMessage).filter(m => m.patientIds.includes(id) || m.enrollmentIds.some(e => enrollmentIds.has(e))).sort((a,b) => Date.parse(b.sentAt)-Date.parse(a.sentAt));
   return { patient: mapPatient(record,enrollments), messages };
 }
 export async function campaignMetrics() {
