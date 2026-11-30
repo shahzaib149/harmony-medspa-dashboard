@@ -14,7 +14,7 @@ export default async function Page() {
     error = caught instanceof ReactivationError ? caught.message : "Campaign data could not be loaded.";
   }
   return (
-    <DashboardLayout title="Patient reactivation" subtitle="Enrollment, scheduled follow-up and delivery history.">
+    <DashboardLayout title="Campaigns" titleInPage>
       <ReactivationCampaign
         initial={data}
         initialError={error}

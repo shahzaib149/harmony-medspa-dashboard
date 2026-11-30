@@ -15,7 +15,7 @@ export default async function Page() {
     error = "Gift card data didn't load. Try again in a moment.";
   }
   return (
-    <DashboardLayout title="Gift Card Requests" subtitle="Requests from the website gift card form, their status and confirmations.">
+    <DashboardLayout title="Campaigns" titleInPage>
       <Suspense><GiftCardCampaign initial={data} initialError={error} /></Suspense>
     </DashboardLayout>
   );

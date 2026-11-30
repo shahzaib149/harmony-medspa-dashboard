@@ -1,18 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowUpRight, CheckCircle2, Clock3, Copy, DollarSign, Eye, Gift, Inbox, Mail, RefreshCw, Sparkles } from "lucide-react";
+import { ArrowUpRight, Copy, Eye, Gift, Inbox, RefreshCw } from "lucide-react";
 import CampaignConversationTable, { groupConversations, type Conversation } from "@/components/campaigns/CampaignConversationTable";
-import { CampaignMetricCard } from "@/components/campaigns/workspace/CampaignMetricCard";
+import { CampaignHead, CampaignTabs, campaignHead as h } from "@/components/campaigns/workspace/CampaignHead";
 import { CommunicationOverview } from "@/components/campaigns/workspace/CommunicationOverview";
 import ConversationDrawer from "@/components/campaigns/workspace/ConversationDrawer";
 import CampaignLeadModal from "@/components/campaigns/workspace/CampaignLeadModal";
 import { useQuietRefresh } from "@/components/campaigns/workspace/useQuietRefresh";
 import {
   Avatar, ClearFilters, EmptyState, FilterSelect, JourneyRail, RowMenu, SearchField, TablePagination,
-  WorkspaceHero, WorkspaceTabs, workspace as s, type RailStep,
+  workspace as s, type RailStep,
 } from "@/components/campaigns/workspace/parts";
 import { GiftCardStatusPill, formatGiftAmount } from "@/components/leads/GiftCardParts";
 import { useAuth } from "@/contexts/AuthContext";
@@ -91,35 +91,38 @@ export default function GiftCardCampaign({ initial, initialError }: { initial: G
     : data.bonus === "Live" ? `Ends Nov 30 · ${countdown(Date.parse(GIFT_BONUS_ENDS_AT), nowMs)}` : "Ended Nov 30";
 
   return (
-    <div className="space-y-5">
-      <Link href="/campaigns" className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--brand-primary)]"><ArrowLeft size={15} /> Back to Campaigns</Link>
-      <WorkspaceHero
-        icon={<Gift size={22} />}
-        eyebrow="Seasonal · Campaign workspace"
+    <div className={h.page}>
+      <CampaignHead
+        eyebrow="Seasonal · Website form · Email confirmation"
         title="Gift Card Requests"
         status={data.status}
         description="Requests from the website gift card form. Staff call or text the purchaser to take payment; the recipient is never contacted. $100+ cards bought Nov 27–30 get 10% back."
-        pills={[<><Mail size={12} /> Email confirmation</>, "Bonus Nov 27–30", `Updated ${relativeTime(data.generatedAt, nowMs) || "just now"}`]}
+        note={<>Black Friday bonus: <b>{data.bonus === "Live" ? "Live now" : data.bonus}</b> · {bonusHint}</>}
         actions={<>
-          <button type="button" className={s.btn} onClick={() => void refresh()} disabled={refreshing}><RefreshCw size={15} className={refreshing ? "animate-spin" : ""} /> Refresh</button>
-          <button type="button" className={s.btnPrimary} onClick={() => setTab("requests")}>View requests <ArrowUpRight size={15} /></button>
+          <button type="button" className={h.ghost} onClick={() => void refresh()} disabled={refreshing}><RefreshCw size={14} className={refreshing ? "animate-spin" : ""} aria-hidden="true" /> Refresh</button>
+          <button type="button" className={h.primary} onClick={() => setTab("requests")}>View requests <ArrowUpRight size={14} aria-hidden="true" /></button>
         </>}
-        meta={[
-          { label: "Black Friday bonus", value: data.bonus === "Live" ? "Live now" : data.bonus, hint: bonusHint },
-          { label: "Open requests", value: m.open.toLocaleString(), hint: m.requests ? `${m.requests.toLocaleString()} total · ${usd(m.amountRequested)}` : "None yet" },
+        cells={[
+          { label: "Requests", value: m.requests, sub: `${m.open.toLocaleString()} still open` },
+          { label: "Amount requested", value: usd(m.amountRequested), sub: `${usd(m.bonusPromised)} bonus promised` },
+          { label: "Paid or issued", value: m.paid + m.issued, sub: `${m.paid.toLocaleString()} paid · ${m.issued.toLocaleString()} issued`, tone: m.paid + m.issued ? "ok" : undefined },
+          { label: "Confirmations", value: m.confirmations, sub: "emails to purchasers" },
+          { label: "Last request", value: data.leads[0] ? relativeTime(data.leads[0].createdAt, nowMs) || "Just now" : "None yet", sub: `updated ${relativeTime(data.generatedAt, nowMs) || "just now"}` },
         ]}
       />
-      {error ? <p className="rounded-2xl border px-4 py-3 text-sm" style={{ borderColor: "var(--warning-border)", background: "var(--warning-bg)", color: "var(--warning-text)" }}>{error}</p> : null}
+      {error ? <p className={h.alert} role="alert">{error}</p> : null}
 
-      <WorkspaceTabs label="Gift card sections" active={tab} onChange={setTab} tabs={[
+      <CampaignTabs label="Gift card sections" active={tab} onChange={setTab} tabs={[
         { key: "overview", label: "Overview" },
         { key: "requests", label: "Requests", count: m.requests },
         { key: "conversations", label: "Conversations", count: data.conversations.length },
       ]} />
 
+      <div className={h.body}>
       {tab === "overview" && <Overview data={data} nowMs={nowMs} onOpen={setLead} onTab={setTab} />}
       {tab === "requests" && <Requests leads={data.leads} onOpen={setLead} onUpdated={applyUpdate} />}
       {tab === "conversations" && <Conversations data={data} />}
+      </div>
 
       <CampaignLeadModal lead={lead} onClose={() => setLead(null)} onUpdated={applyUpdate} />
     </div>
@@ -128,11 +131,6 @@ export default function GiftCardCampaign({ initial, initialError }: { initial: G
 
 function Overview({ data, nowMs, onOpen, onTab }: { data: GiftCardWorkspace; nowMs: number; onOpen: (l: Lead) => void; onTab: (t: TabKey) => void }) {
   const m = data.metrics;
-  const metrics: [string, string, ReactNode][] = [
-    ["Requests", m.requests.toLocaleString(), <Gift key="i" size={16} />], ["Open", m.open.toLocaleString(), <Clock3 key="i" size={16} />],
-    ["Amount requested", usd(m.amountRequested), <DollarSign key="i" size={16} />], ["Bonus promised", usd(m.bonusPromised), <Sparkles key="i" size={16} />],
-    ["Paid or issued", (m.paid + m.issued).toLocaleString(), <CheckCircle2 key="i" size={16} />], ["Confirmations sent", m.confirmations.toLocaleString(), <Mail key="i" size={16} />],
-  ];
   const counts = Object.fromEntries(data.byStatus.map((x) => [x.status, x.count]));
   const reached = (i: number) => PIPELINE.slice(i).reduce((sum, st) => sum + (counts[st] ?? 0), 0);
   const total = Math.max(1, m.requests - (counts.Cancelled ?? 0));
@@ -149,9 +147,6 @@ function Overview({ data, nowMs, onOpen, onTab }: { data: GiftCardWorkspace; now
 
   return (
     <div className="space-y-5">
-      <section aria-label="Gift card performance" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        {metrics.map(([label, value, icon]) => <CampaignMetricCard key={label} label={label} value={value} icon={icon} accent="var(--brand-primary)" />)}
-      </section>
       <section className={`${s.panel} ${s.panelPad}`} aria-labelledby="gc-pipeline">
         <div className={s.panelHead}>
           <div>
@@ -292,7 +287,7 @@ function Conversations({ data }: { data: GiftCardWorkspace }) {
   const stats: [string, number][] = [["Purchasers", conversations.length], ["Confirmations", data.conversations.length], ["Delivered", data.conversations.length - failed], ["Failed", failed]];
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{stats.map(([label, value]) => <CampaignMetricCard key={label} label={label} value={value.toLocaleString()} accent="var(--brand-primary)" />)}</div>
+      <section className={h.miniStrip} aria-label="Confirmation numbers">{stats.map(([label, value]) => <div key={label}><b>{value.toLocaleString()}</b><span>{label}</span></div>)}</section>
       {conversations.length ? <CampaignConversationTable conversations={conversations} onOpen={setOpen} />
         : <div className={s.panel}><EmptyState icon={<Inbox size={22} />} title="No confirmations yet" text="Each purchaser's gift card confirmation email appears here." /></div>}
       {open ? <ConversationDrawer conversation={open} onClose={() => setOpen(null)} /> : null}

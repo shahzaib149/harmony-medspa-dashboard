@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { ArrowLeft, MoreHorizontal, RefreshCw, Trash2, UserMinus, UserPlus, HeartHandshake, Mail, Search } from "lucide-react";
+import { MoreHorizontal, RefreshCw, Trash2, UserMinus, UserPlus, HeartHandshake, Mail, Search } from "lucide-react";
+import { CampaignHead, CampaignTabs, campaignHead as h } from "@/components/campaigns/workspace/CampaignHead";
 import { formatCampaignDate } from "@/lib/campaigns/campaign-date";
 import type { ReactivationCampaignData } from "@/lib/reactivation/campaign";
 import { EMAIL_STEPS, deliveryState, stepNumber, type Enrollment, type PatientMessage } from "@/lib/reactivation/model";
@@ -62,34 +63,29 @@ export default function ReactivationCampaign({initial,initialError,canManage,can
   const attempted=m.email+m.failures;
   const deliveryRate=attempted?Math.round(m.email/attempted*100):0;
   const completionRate=m.total?Math.round(m.completed/m.total*100):0;
-  const outcomeRate=m.total?Math.round((m.bookings+m.replies)/m.total*100):0;
-  return <div className={s.workspace}>
-    <div className={s.campaignTop}><Link href="/campaigns" className={s.backLink}><ArrowLeft size={15}/>All campaigns</Link><div className="flex flex-wrap gap-2"><button className={s.button} disabled={loading} onClick={refresh}><RefreshCw size={14}/>{loading?"Refreshing…":"Refresh"}</button>{canManage&&<Link className={s.button+" "+s.primary} href="/dashboard/dormant-patients"><UserPlus size={15}/>Enroll patients</Link>}</div></div>
-    <header className={s.campaignHero}>
-      <span className={s.avatar}><HeartHandshake size={23}/></span>
-      <div className={s.campaignHeroCopy}>
-        <span className={s.eyebrow}>Patient retention · Manual enrollment</span>
-        <h2>{data.campaign}</h2>
-        <p className={s.muted}>Bring patients back with a three-step email follow-up. Review enrollment health, upcoming sends, conversations, and recorded outcomes from one workspace.</p>
-        <p className={s.muted}>Last activity: {date(data.lastActivity)} · Updated {date(data.generatedAt)}</p>
-      </div>
-      <aside className={s.campaignMeta} aria-label="Campaign health">
-        <span className={s.badge+" "+(cardStatus==="Active"?"":s.neutral)}>{cardStatus}</span>
-        <dl>
-          <div><dt>Delivery</dt><dd>{deliveryRate}%</dd></div>
-          <div><dt>Completion</dt><dd>{completionRate}%</dd></div>
-        </dl>
-      </aside>
-    </header>
-    {error&&<p className={s.notice+" "+s.warning} role="alert">{error} Showing the last loaded data.</p>}
+  return <div className={h.page}>
+    <CampaignHead
+      eyebrow="Patient retention · Email · Manual enrollment"
+      title={data.campaign}
+      status={cardStatus}
+      description="Bring patients back with a three-step email follow-up. Enrollments, upcoming sends, conversations and recorded outcomes in one place."
+      note={<>Last activity {date(data.lastActivity)} · updated {date(data.generatedAt)}</>}
+      actions={<>
+        <button type="button" className={h.ghost} disabled={loading} onClick={refresh}><RefreshCw size={14} className={loading?"animate-spin":""} aria-hidden="true"/>{loading?"Refreshing…":"Refresh"}</button>
+        {canManage&&<Link className={h.primary} href="/dashboard/dormant-patients"><UserPlus size={15} aria-hidden="true"/>Enroll patients</Link>}
+      </>}
+      cells={[
+        {label:"Enrolled",value:m.total,sub:"enrollment records"},
+        {label:"In progress",value:m.active,sub:data.paused+" paused"},
+        {label:"Emails sent",value:m.email,sub:<>{m.pending} pending{m.failures?<> · <span className={h.bad}>{m.failures} failed</span></>:null}</>,meter:attempted?deliveryRate:undefined,meterLabel:deliveryRate+"% delivered"},
+        {label:"Finished",value:completionRate+"%",sub:m.completed+" of "+m.total+" got every email",tone:"ok"},
+        {label:"Outcomes",value:m.bookings,sub:"booked · "+m.replies+" replied"},
+      ]}
+    />
+    {error&&<p className={h.alert} role="alert">{error} Showing the last loaded data.</p>}
     {notice&&<div className={s.notice} role="status">{notice}<button className="ml-4 underline" onClick={()=>setNotice("")}>Dismiss</button></div>}
-    <div className={s.kpis}>{[["Enrolled",m.total,"Enrollment records"],["Active",m.active,data.paused+" paused"],["Emails sent",m.email,m.failures+" failed · "+m.pending+" pending"],["Booked patients",m.bookings,m.replies+" patients replied"]].map(([label,value,detail])=><article key={label} className={s.kpi}><span>{label}</span><strong>{value}</strong><small>{detail}</small></article>)}</div>
-    <div className={s.healthStrip} aria-label="Campaign performance summary">
-      <div><span>Delivery health</span><strong>{deliveryRate}%</strong><small>{m.email} sent · {m.failures} failed</small></div>
-      <div><span>Sequence completion</span><strong>{completionRate}%</strong><small>{m.completed} of {m.total} enrollments</small></div>
-      <div><span>Patient outcomes</span><strong>{outcomeRate}%</strong><small>{m.bookings} booked · {m.replies} replied</small></div>
-    </div>
-    <nav className={s.tabs} aria-label="Campaign sections">{[["overview","Overview"],["enrollments","Enrollments · "+data.enrollments.length],["messages","Conversations"]].map(([key,label])=><button key={key} aria-current={tab===key?"page":undefined} onClick={()=>changeTab(key)}>{label}</button>)}</nav>
+    <CampaignTabs label="Campaign sections" active={tab} onChange={changeTab} tabs={[{key:"overview",label:"Overview"},{key:"enrollments",label:"Enrollments",count:data.enrollments.length},{key:"messages",label:"Conversations",count:new Set(data.messages.map(msg=>msg.patientIds[0]||msg.id)).size}]}/>
+    <div className={h.body+" "+s.workspace}>
     {tab==="overview"?<>
       <div className={s.campaignGrid}><section className={s.panel}><div className={s.toolbar}><div><h3>Follow-up sequence</h3><p className={s.muted}>Current positions, based on active enrollments.</p></div></div><div className={s.sequence}>{EMAIL_STEPS.map((step,i)=>{const count=data.enrollments.filter(e=>e.status==="Active"&&stepNumber(e.currentStep)===i+1).length;return <article key={step}><span className={s.avatar}><Mail size={17}/></span><div><small>STEP {i+1}</small><h4>{step}</h4><p>{count} active {count===1?"patient":"patients"}</p></div></article>;})}</div><p className={s.footer}>Send timing and message content are controlled by the connected automation. This page reports saved schedules; it does not run the sender.</p>{EMAIL_STEPS.some(step=>data.messages.some(msg=>msg.step===step&&msg.body))&&<div className={s.emailPreviews}><h4>Emails as sent</h4>{EMAIL_STEPS.map(step=>{const sample=data.messages.find(msg=>msg.step===step&&msg.body);return sample?<button key={step} onClick={()=>setMessage(sample)}><strong>{step}</strong><span>{sample.body.split("\n").find(line=>line.trim()&&!/^hi/i.test(line.trim()))||sample.body}</span></button>:null;})}</div>}</section>
       <section className={s.panel}><div className={s.toolbar}><div><h3>Enrollment outcomes</h3><p className={s.muted}>All-time enrollment status</p></div></div><div className={s.breakdown}>{[["Active",m.active],["Paused",data.paused],["Completed",m.completed],["Stopped",m.stopped]].map(([label,count])=><div key={label}><span>{label}</span><span className={s.progress}><i style={{width:(m.total?Number(count)/m.total*100:0)+"%"}}/></span><strong>{count}</strong></div>)}</div>{!m.total&&<p className={s.footer}>No enrollments yet. Add patients from the directory to begin.</p>}</section></div>
@@ -103,6 +99,7 @@ export default function ReactivationCampaign({initial,initialError,canManage,can
       </tbody></table></div></>}
       <footer className={s.footer}><span>Page {current} of {pages} · {SIZE} per page</span><div className="flex gap-2"><button className={s.button} disabled={current===1} onClick={()=>setPage(current-1)}>Previous</button><button className={s.button} disabled={current===pages} onClick={()=>setPage(current+1)}>Next</button></div></footer>
     </section>}
+    </div>
     <PatientDialog open={Boolean(target)||bulkOpen} onClose={()=>{if(!busy){setTarget(null);setBulkOpen(false);}}} title={target||picked.size===1?"Remove from campaign?":"Remove "+picked.size.toLocaleString("en-US")+" patients from the campaign?"} eyebrow="Enrollment management" busy={busy} footer={<><button className={s.button} disabled={busy} onClick={()=>{setTarget(null);setBulkOpen(false);}}>Cancel</button><button className={s.button+" "+s.dangerButton} disabled={busy} onClick={remove}>{busy?"Removing…":"Remove from campaign"}</button></>}>
       <p>{target?name(target.patientIds):picked.size.toLocaleString("en-US")+(picked.size===1?" patient":" patients")} will be removed from the campaign. Their enrollment {target||picked.size===1?"record is":"records are"} deleted from Airtable and no more emails will be sent.</p><p className={s.muted}>Patients stay in the directory and can be enrolled again. Messages already sent stay in their history and can’t be recalled.</p>{bulkOpen&&picked.size>200&&<p className={s.muted}>Large removals take up to a minute. Keep this window open.</p>}{actionError&&<p role="alert" className={s.notice+" "+s.warning}>{actionError}</p>}
     </PatientDialog>

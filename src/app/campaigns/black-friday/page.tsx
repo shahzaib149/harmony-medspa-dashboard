@@ -15,7 +15,7 @@ export default async function Page() {
     error = "Black Friday data didn't load. Try again in a moment.";
   }
   return (
-    <DashboardLayout title="Black Friday 2026" subtitle="Hayden's list, the three sends, and website Black Friday leads.">
+    <DashboardLayout title="Campaigns" titleInPage>
       <Suspense><BlackFridayCampaign initial={data} initialError={error} /></Suspense>
     </DashboardLayout>
   );

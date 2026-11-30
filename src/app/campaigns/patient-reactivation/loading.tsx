@@ -3,7 +3,7 @@ import s from "@/components/reactivation/reactivation.module.css";
 
 export default function Loading() {
   return (
-    <DashboardLayout title="Patient reactivation" subtitle="Enrollment, scheduled follow-up and delivery history.">
+    <DashboardLayout title="Campaigns" titleInPage>
       <div className={s.workspace} role="status" aria-live="polite">
         <span className={s.srOnly}>Loading reactivation campaign</span>
         <div className={s.campaignTop}><span className={s.skeleton} style={{ width: 120, height: 16 }} /><span className={s.skeleton} style={{ width: 210, height: 42 }} /></div>

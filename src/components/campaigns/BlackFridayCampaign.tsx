@@ -1,18 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  ArrowLeft, ArrowUpRight, BellOff, ClipboardList, Copy, Crown, Eye, Inbox, Mail, MessageSquare, RefreshCw, Send, Sparkles, UserRound, Users,
+  ArrowUpRight, BellOff, ClipboardList, Copy, Eye, Inbox, Mail, MessageSquare, RefreshCw, Send, Sparkles, UserRound, Users,
 } from "lucide-react";
-import { CampaignMetricCard } from "@/components/campaigns/workspace/CampaignMetricCard";
+import { CampaignHead, CampaignTabs, campaignHead as h } from "@/components/campaigns/workspace/CampaignHead";
 import { CommunicationOverview } from "@/components/campaigns/workspace/CommunicationOverview";
 import CampaignLeadModal from "@/components/campaigns/workspace/CampaignLeadModal";
 import { useQuietRefresh } from "@/components/campaigns/workspace/useQuietRefresh";
 import {
   Avatar, ClearFilters, EmptyState, FilterSelect, JourneyRail, RowMenu, SearchField, SplitBar, Tag, TablePagination,
-  WorkspaceHero, WorkspaceTabs, workspace as s, type RailStep,
+  workspace as s, type RailStep,
 } from "@/components/campaigns/workspace/parts";
 import BfContactModal from "@/components/campaigns/BfContactModal";
 import BfInbox, { useBfThreads } from "@/components/campaigns/BfInbox";
@@ -110,30 +110,30 @@ export default function BlackFridayCampaign({ initial, initialError }: { initial
   const reachedPct = reachable ? Math.round((m.reached / reachable) * 100) : 0;
 
   return (
-    <div className="space-y-5">
-      <Link href="/campaigns" className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--brand-primary)]"><ArrowLeft size={15} /> Back to Campaigns</Link>
-
-      <WorkspaceHero
-        icon={<Sparkles size={22} />}
-        eyebrow="Seasonal · Campaign workspace"
+    <div className={h.page}>
+      <CampaignHead
+        eyebrow="Seasonal · Email & text · Nov 23–30"
         title="Black Friday 2026"
         status={data.status}
         description="Hayden's members and established patients get the Black Friday sends by email and text, and website Black Friday leads get an instant reply and follow-ups."
-        pills={[<><Mail size={12} /> Email</>, <><MessageSquare size={12} /> SMS</>, "Nov 23–30", `Updated ${relativeTime(data.generatedAt, now || Date.parse(data.generatedAt)) || "just now"}`]}
+        note={next
+          ? <>Next send: <b>{SHORT[next.step.id] ?? next.step.label}</b> · {formatCampaignDate(next.at)}{now ? ` · ${countdown(Date.parse(next.at), now)}` : ""}</>
+          : <>All three sends are done · updated {relativeTime(data.generatedAt, now || Date.parse(data.generatedAt)) || "just now"}</>}
         actions={<>
-          <button type="button" className={s.btn} onClick={() => void refresh()} disabled={refreshing}><RefreshCw size={15} className={refreshing ? "animate-spin" : ""} /> Refresh</button>
-          <button type="button" className={s.btnPrimary} onClick={() => setTab("audience")}>View contacts <ArrowUpRight size={15} /></button>
+          <button type="button" className={h.ghost} onClick={() => void refresh()} disabled={refreshing}><RefreshCw size={14} className={refreshing ? "animate-spin" : ""} aria-hidden="true" /> Refresh</button>
+          <button type="button" className={h.primary} onClick={() => setTab("audience")}>View contacts <ArrowUpRight size={14} aria-hidden="true" /></button>
         </>}
-        meta={[
-          next
-            ? { label: "Next send", value: SHORT[next.step.id] ?? next.step.label, hint: <>{formatCampaignDate(next.at)}{now ? ` · ${countdown(Date.parse(next.at), now)}` : ""}</> }
-            : { label: "Next send", value: "All sends done", hint: "Nov 23–30" },
-          { label: "Reached", value: `${reachedPct}%`, hint: `${m.reached.toLocaleString()} of ${reachable.toLocaleString()} reachable` },
+        cells={[
+          { label: "On the list", value: m.contacts, sub: `${m.members.toLocaleString()} members · ${m.patients.toLocaleString()} patients` },
+          { label: "Reachable", value: reachable, sub: `${m.emailOk.toLocaleString()} by email · ${m.smsOk.toLocaleString()} by text` },
+          { label: "Reached so far", value: `${reachedPct}%`, sub: `${m.reached.toLocaleString()} of ${reachable.toLocaleString()}`, tone: reachedPct >= 95 ? "ok" : undefined },
+          { label: "Messages sent", value: m.messagesSent, sub: "emails and texts" },
+          { label: "Website leads", value: m.websiteLeads, sub: "instant reply and follow-ups" },
         ]}
       />
-      {error ? <p className="rounded-2xl border px-4 py-3 text-sm" style={{ borderColor: "var(--warning-border)", background: "var(--warning-bg)", color: "var(--warning-text)" }}>{error}</p> : null}
+      {error ? <p className={h.alert} role="alert">{error}</p> : null}
 
-      <WorkspaceTabs label="Black Friday sections" active={tab} onChange={setTab} tabs={[
+      <CampaignTabs label="Black Friday sections" active={tab} onChange={setTab} tabs={[
         { key: "overview", label: "Overview" },
         { key: "audience", label: "Hayden's list", count: m.contacts },
         { key: "leads", label: "Website leads", count: data.websiteLeads.length },
@@ -141,10 +141,12 @@ export default function BlackFridayCampaign({ initial, initialError }: { initial
         { key: "conversations", label: "Conversations", count: threads.length },
       ]} />
 
+      <div className={h.body}>
       {tab === "overview" && <Overview data={data} now={now} onOpenLead={setLead} onTab={setTab} />}
       {tab === "audience" && <Audience data={data} onOpen={setContact} canEdit={canEdit} onMarkList={() => setListDialog(true)} />}
       {tab === "leads" && <WebsiteLeads leads={data.websiteLeads} messages={data.conversations} onOpen={setLead} />}
       {tab === "conversations" && <BfInbox data={data} threads={threads} now={now} canEdit={canEdit} onOptOut={contactSaved} onOpenLead={setLead} />}
+      </div>
 
       <BfContactModal contact={contact} onClose={() => setContact(null)} nowMs={now || Date.parse(data.generatedAt)} onOptOut={canEdit ? contactSaved : undefined} />
       <UnsubscribeListDialog open={listDialog} onClose={() => setListDialog(false)} onApplied={listApplied} />
@@ -159,11 +161,6 @@ export default function BlackFridayCampaign({ initial, initialError }: { initial
 function Overview({ data, now, onOpenLead, onTab }: { data: BlackFridayWorkspace; now: number; onOpenLead: (lead: Lead) => void; onTab: (t: TabKey) => void }) {
   const m = data.metrics;
   const reachable = data.steps[0]?.eligible ?? 0;
-  const metrics: [string, number, ReactNode][] = [
-    ["Contacts", m.contacts, <Users key="i" size={16} />], ["Members", m.members, <Crown key="i" size={16} />], ["Patients", m.patients, <UserRound key="i" size={16} />],
-    ["Reachable", reachable, <Mail key="i" size={16} />], ["Reached so far", m.reached, <Send key="i" size={16} />],
-    ["Messages sent", m.messagesSent, <MessageSquare key="i" size={16} />], ["Website leads", m.websiteLeads, <Sparkles key="i" size={16} />],
-  ];
   const currentIndex = data.steps.findIndex((step) => step.state === "Sending");
   const rail: RailStep[] = data.steps.map((step, i) => ({
     key: step.id,
@@ -185,10 +182,6 @@ function Overview({ data, now, onOpenLead, onTab }: { data: BlackFridayWorkspace
 
   return (
     <div className="space-y-5">
-      <section aria-label="Black Friday performance" className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
-        {metrics.map(([label, value, icon]) => <CampaignMetricCard key={label} label={label} value={value.toLocaleString()} icon={icon} accent="var(--brand-primary)" />)}
-      </section>
-
       <section className={`${s.panel} ${s.panelPad}`} aria-labelledby="bf-journey">
         <div className={s.panelHead}>
           <div>
