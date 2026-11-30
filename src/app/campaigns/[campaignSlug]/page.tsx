@@ -23,7 +23,7 @@ export default async function Page({
   }
 
   return (
-    <DashboardLayout title="Campaign">
+    <DashboardLayout title="Campaigns" titleInPage>
       <CampaignDetailClient
         slug={campaignSlug}
         initial={initial}

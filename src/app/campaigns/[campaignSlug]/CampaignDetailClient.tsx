@@ -4,20 +4,20 @@ import { LoadingRegion, Skeleton, SkeletonRows } from "@/components/ui/Skeleton"
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import {
-  Activity,
   ArrowLeft,
   ArrowUpRight,
+  Check,
+  Mail,
+  MessageSquare,
   MoreHorizontal,
   Plus,
   Search,
   Trash2,
-  Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { CampaignStatusBadge } from "@/components/campaigns/CampaignBadges";
-import PatientJourneyRail from "@/components/campaigns/PatientJourneyRail";
 import CampaignConversationTable, {
   groupConversations,
   type Conversation,
@@ -41,9 +41,9 @@ import {
 import type { CampaignSummary, NurtureEnrollment } from "@/lib/types/campaigns";
 import type { MessageLog } from "@/types/message-log";
 import StackedTable from "@/components/ui/StackedTable";
-import { CampaignMetricCard } from "@/components/campaigns/workspace/CampaignMetricCard";
 import { CommunicationOverview } from "@/components/campaigns/workspace/CommunicationOverview";
 import ConversationDrawer from "@/components/campaigns/workspace/ConversationDrawer";
+import cd from "./campaign-detail.module.css";
 
 const AddLeadsToCampaignModal = dynamic(() => import("@/components/campaigns/AddLeadsToCampaignModal"));
 
@@ -65,8 +65,7 @@ export type CampaignDetailData = {
   leads: Array<NurtureEnrollment | SpeedLead>;
   messages: MessageLog[];
 };
-const MUTED = "var(--text-muted)",
-  GOLD = "var(--brand-primary)";
+const MUTED = "var(--text-muted)";
 const REFERENCE_NOW = Date.now();
 
 export default function CampaignDetailClient({ slug, initial, initialError = "" }: { slug: string; initial: CampaignDetailData | null; initialError?: string }) {
@@ -279,7 +278,7 @@ export default function CampaignDetailClient({ slug, initial, initialError = "" 
     );
   if (error || !data)
     return (
-      <div className="p-8 text-center text-red-300">
+      <div role="alert" className="grid justify-items-center gap-3 p-10 text-center text-sm" style={{ color: "var(--danger-text)" }}>
         <p>{error || "Campaign not found"}</p>
         <button onClick={() => void load()} className="mt-3 rounded-lg border px-4 py-2">
           Retry
@@ -291,28 +290,6 @@ export default function CampaignDetailClient({ slug, initial, initialError = "" 
     failed = data.messages.filter(
       (message) => message.deliveryStatus === "Failed",
     ).length;
-  const metrics = nurture
-    ? [
-        ["Total enrolled", c.totalLeads],
-        ["Active", c.activeLeads],
-        ["Completed", c.completedLeads],
-        ["Stopped", c.metrics.stopped],
-        ["Due today", c.metrics.dueToday],
-        ["Messages sent", c.messagesSent],
-        ["Failed messages", failed],
-      ]
-    : [
-        ["Total Leads processed", c.totalLeads],
-        ["Email sent", c.metrics.emailSent],
-        ["SMS sent", c.metrics.smsSent],
-        ["Failed messages", failed],
-        ["Booked Leads", c.metrics.bookedLeads],
-        [
-          "Replied Leads",
-          data.leads.filter((item) => "replied" in item && item.replied).length,
-        ],
-        ["Last activity", formatCampaignDate(c.lastActivity)],
-      ];
   const conversationLeads = data.leads.flatMap((item) =>
     "airtableRecordId" in item
       ? item.lead
@@ -342,96 +319,123 @@ export default function CampaignDetailClient({ slug, initial, initialError = "" 
     email = data.messages.filter(
       (message) => message.channel === "Email",
     ).length;
+  const enrollments = data.leads.filter((item): item is NurtureEnrollment => "airtableRecordId" in item);
+  const repliedCount = data.leads.filter((item) => "replied" in item && item.replied).length;
+  const stripCells: Array<{ label: string; value: string | number; sub: string; tone?: "ok" }> = nurture
+    ? [
+        { label: "Enrolled", value: c.totalLeads, sub: "all time" },
+        { label: "In progress", value: c.activeLeads, sub: `${c.metrics.dueToday ?? 0} ${Number(c.metrics.dueToday) === 1 ? "message" : "messages"} due today` },
+        { label: "Finished", value: c.completedLeads, sub: "received every message", tone: "ok" },
+        { label: "Stopped early", value: c.metrics.stopped ?? 0, sub: "booked, replied or not a lead" },
+      ]
+    : [
+        { label: "Leads handled", value: c.totalLeads, sub: "all time" },
+        { label: "Booked", value: c.metrics.bookedLeads ?? 0, sub: "came in after the reply", tone: "ok" },
+        { label: "Replied", value: repliedCount, sub: "answered a message" },
+        { label: "Last activity", value: shortDay(c.lastActivity), sub: formatCampaignDate(c.lastActivity) },
+      ];
+  const deliveredShare = c.messagesSent ? Math.max(0, Math.min(100, ((c.messagesSent - failed) / c.messagesSent) * 100)) : 100;
+  const goTab = (key: string) => router.replace(`/campaigns/${slug}?tab=${key}`, { scroll: false });
+  const running = c.status === "Active";
   return (
-    <div className="space-y-5">
-      <Link
-        href="/campaigns"
-        className="inline-flex items-center gap-2 text-sm text-[#C9A84C]"
-      >
-        <ArrowLeft size={15} />
-        Back to Campaigns
+    <div className={cd.page}>
+      <Link href="/campaigns" className={cd.back}>
+        <ArrowLeft size={15} aria-hidden="true" /> Campaigns
       </Link>
-      <header
-        className="relative overflow-hidden rounded-3xl border p-5 sm:p-7"
-        style={{
-          borderColor: "color-mix(in srgb, var(--brand-primary) 20%, var(--border-subtle))",
-          background: "linear-gradient(135deg, var(--surface-1) 0%, color-mix(in srgb, var(--brand-primary-soft) 45%, var(--surface-1)) 100%)",
-        }}
-      >
-        <div className="pointer-events-none absolute -right-16 -top-20 size-56 rounded-full bg-[var(--brand-primary-soft)] opacity-60 blur-3xl" />
-        <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-          <div className="flex min-w-0 items-start gap-4">
-            <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[var(--surface-1)] shadow-sm" style={{ color: c.accent }}>
-              {nurture ? <Zap size={21} /> : <Activity size={21} />}
-            </span>
-            <div className="min-w-0">
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[var(--brand-primary)]">{c.type} · Campaign workspace</p>
-              <div className="mt-2 flex flex-wrap items-center gap-2.5">
-                <h1 className="min-w-0 text-2xl font-bold leading-tight tracking-tight text-[var(--text-primary)] sm:text-3xl">{c.name}</h1>
-                <CampaignStatusBadge status={c.status} />
-              </div>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--text-muted)]">{c.description}</p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {c.channels.map((channel) => (
-                  <span key={channel} className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-1)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)]">{channel}</span>
-                ))}
-                <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-1)] px-2.5 py-1 text-[11px] text-[var(--text-muted)]">Updated {formatCampaignDate(c.lastActivity)}</span>
-              </div>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-            {nurture && role === "admin" && (
-              <button onClick={() => setAddOpen(true)} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-extrabold text-[var(--primary-foreground)] shadow-sm transition hover:brightness-95">
-                <Plus size={16} />Add leads
-              </button>
-            )}
-            <button onClick={() => router.replace("/campaigns/" + slug + "?tab=leads", { scroll: false })} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-1)] px-4 text-sm font-bold text-[var(--text-primary)]">
-              View contacts <ArrowUpRight size={15} />
-            </button>
-          </div>
+
+      <header className={cd.head}>
+        <div className="min-w-0">
+          <p className={cd.eyebrow}>{c.type} · {c.channels.join(" & ")}</p>
+          <h1 className={cd.title}>
+            <span>{c.name}</span>
+            <span className={cd.state} data-running={running || undefined}><i aria-hidden="true" />{running ? "Running" : c.status}</span>
+          </h1>
+          <p className={cd.lead}>{c.description}</p>
         </div>
-      </header>      <nav
-        className="sticky top-[64px] z-20 -mx-1 flex flex-wrap border-b border-[var(--border-subtle)] bg-[var(--background)] px-1 md:static md:bg-transparent"
-        style={{
-          backgroundColor:
-            "color-mix(in srgb, var(--background) 96%, transparent)",
-        }}
-        aria-label="Campaign sections"
-      >
-        {[
-          ["overview", "Overview"],
-          ["leads", "Leads"],
-          ["conversations", "Conversations"],
-        ].map(([key, label]) => (
-          <button
-            key={key}
-            onClick={() =>
-              router.replace(`/campaigns/${slug}?tab=${key}`, { scroll: false })
-            }
-            className="min-h-11 shrink-0 border-b-2 px-4 py-3 text-sm font-bold"
-            style={{
-              color: tab === key ? GOLD : MUTED,
-              borderColor: tab === key ? GOLD : "transparent",
-            }}
-          >
-            {label}
+        <div className={cd.headActions}>
+          <button type="button" className={cd.ghost} onClick={() => goTab("leads")}>
+            View contacts <ArrowUpRight size={14} aria-hidden="true" />
+          </button>
+          {nurture && role === "admin" && (
+            <button type="button" className={cd.primary} onClick={() => setAddOpen(true)}>
+              <Plus size={15} aria-hidden="true" /> Add leads
+            </button>
+          )}
+        </div>
+      </header>
+
+      <section className={cd.strip} aria-label="Campaign numbers">
+        {stripCells.map((cell) => (
+          <div key={cell.label} className={cd.cell}>
+            <span className={cd.kicker}>{cell.label}</span>
+            <b className={`${cd.big} ${cell.tone === "ok" ? cd.ok : ""}`}>{typeof cell.value === "number" ? cell.value.toLocaleString("en-US") : cell.value}</b>
+            <span className={cd.sub}>{cell.sub}</span>
+          </div>
+        ))}
+        <div className={cd.cell}>
+          <span className={cd.kicker}>Messages sent</span>
+          <b className={cd.big}>{c.messagesSent.toLocaleString("en-US")}</b>
+          <span className={cd.sub}>{sms} texts · {email} emails{failed ? <> · <span className={cd.bad}>{failed} failed</span></> : null}</span>
+          <span className={cd.meter} role="img" aria-label={`${Math.round(deliveredShare)}% delivered`}><i style={{ width: `${deliveredShare}%` }} /></span>
+        </div>
+      </section>
+
+      <nav className={cd.tabs} aria-label="Campaign sections">
+        {([["overview", "Overview", null], ["leads", "Leads", data.leads.length], ["conversations", "Conversations", conversations.length]] as const).map(([key, label, count]) => (
+          <button key={key} type="button" className={cd.tab} aria-pressed={tab === key} onClick={() => goTab(key)}>
+            {label}{count !== null ? <small>{count}</small> : null}
           </button>
         ))}
       </nav>
+
       {tab === "overview" && (
-        <div className="space-y-5">
-          <section aria-label="Campaign performance" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            {metrics.map(([label, value]) => (
-              <CampaignMetricCard key={String(label)} label={String(label)} value={value ?? 0} accent={c.accent ?? GOLD} />
-            ))}
-          </section>          {nurture && (
-            <PatientJourneyRail
-              enrollments={data.leads.filter(
-                (item): item is NurtureEnrollment => "airtableRecordId" in item,
-              )}
-            />
+        <div className={cd.overview}>
+          {nurture && (
+            <section className={cd.journey} aria-labelledby="journey-title">
+              <div className={cd.journeyHead}>
+                <h2 id="journey-title">Where everyone is</h2>
+                <span>Each lead moves left to right. A reply or a booking stops the messages.</span>
+              </div>
+              <ol className={cd.rail}>
+                {JOURNEY_STEPS.map((stepName) => {
+                  const countAt = stepName === "Completed"
+                    ? enrollments.filter((item) => item.status === "Completed").length
+                    : enrollments.filter((item) => item.status === "Active" && item.currentStep === stepName).length;
+                  const isEnd = stepName === "Completed";
+                  return (
+                    <li key={stepName} className={cd.stop} data-has={countAt > 0 || undefined} data-end={isEnd || undefined}>
+                      <span className={cd.node} aria-hidden="true">
+                        {isEnd ? <Check size={17} /> : stepName.includes("SMS") ? <MessageSquare size={16} /> : <Mail size={16} />}
+                      </span>
+                      <b>{countAt}</b>
+                      <small>{isEnd ? "Finished" : stepName.replace("SMS", "text").replace("Email", "email")}</small>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
           )}
-          <CommunicationOverview messages={data.messages} />
+
+          <section aria-labelledby="people-title">
+            <div className={cd.sectionHead}>
+              <h2 id="people-title">People in this campaign</h2>
+              {data.leads.length > PEOPLE_PREVIEW && (
+                <button type="button" className={cd.textButton} onClick={() => goTab("leads")}>
+                  See all {data.leads.length} in Leads →
+                </button>
+              )}
+            </div>
+            {visible.length === 0 ? (
+              <p className={cd.empty}>Nobody is in this campaign yet.</p>
+            ) : (
+              <div className={cd.people}>
+                <div className={cd.peopleHead} aria-hidden="true">
+                  <span /><span>Lead</span><span>{nurture ? "Progress" : "Messages"}</span><span>{nurture ? "What’s next" : "Status"}</span><span>Last activity</span><span />
+                </div>
+                {visible.slice(0, PEOPLE_PREVIEW).map((item) => <PersonRow key={"airtableRecordId" in item ? item.airtableRecordId : item.id} item={item} messages={data.messages} />)}
+              </div>
+            )}
+          </section>
         </div>
       )}
       {tab === "leads" && (
@@ -465,29 +469,22 @@ export default function CampaignDetailClient({ slug, initial, initialError = "" 
         />
       )}
       {tab === "conversations" && (
-        <div className="space-y-5">
-          <div className="grid grid-cols-2 gap-2 rounded-2xl border border-[#C9A84C]/15 bg-[#111117] p-4 sm:grid-cols-3 sm:gap-3 sm:p-5 lg:grid-cols-6">
-            {[
+        <div className={cd.overview}>
+          <section className={cd.miniStrip} aria-label="Conversation numbers">
+            {([
               ["Conversations", conversations.length],
               ["Messages", data.messages.length],
-              ["SMS", sms],
-              ["Email", email],
-              ["Failed / rejected", failed],
-              ["Most recent", formatCampaignDate(c.lastActivity)],
-            ].map(([label, value]) => (
-              <div
-                key={String(label)}
-                className="min-w-0 rounded-xl bg-white/[.025] p-3 lg:bg-transparent lg:p-0"
-              >
-                <p className="text-lg font-bold text-[#F0ECE4]">
-                  {String(value)}
-                </p>
-                <p className="text-[10px] uppercase tracking-wider text-[#9292A0]">
-                  {label}
-                </p>
+              ["Texts", sms],
+              ["Emails", email],
+              ["Failed", failed],
+              ["Most recent", shortDay(c.lastActivity)],
+            ] as const).map(([label, value]) => (
+              <div key={label}>
+                <b>{typeof value === "number" ? value.toLocaleString("en-US") : value}</b>
+                <span>{label}</span>
               </div>
             ))}
-          </div>
+          </section>
           <CommunicationOverview messages={data.messages} />
           <CampaignConversationTable
             conversations={conversations}
@@ -566,6 +563,76 @@ export default function CampaignDetailClient({ slug, initial, initialError = "" 
           onClose={() => setCleanupToast("")}
         />
       )}
+    </div>
+  );
+}
+
+
+const JOURNEY_STEPS = ["Day 1 SMS", "Day 3 Email", "Day 5 SMS", "Day 8 Email", "Day 12 SMS", "Completed"] as const;
+const MESSAGE_STEPS = JOURNEY_STEPS.slice(0, 5);
+const PEOPLE_PREVIEW = 8;
+
+function personInitials(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "L";
+}
+const shortDay = (value: string | null | undefined) => {
+  const time = Date.parse(value || "");
+  return Number.isFinite(time) ? new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" }).format(time) : "—";
+};
+const stepWords = (value: string | null | undefined) => (value || "").replace("SMS", "text").replace("Email", "email");
+
+/** One calm row on the Overview: who, how far along, what happens next, last activity. */
+function PersonRow({ item, messages }: { item: NurtureEnrollment | SpeedLead; messages: MessageLog[] }) {
+  const nurtureItem = "airtableRecordId" in item ? item : null;
+  const lead = nurtureItem ? nurtureItem.lead : (item as SpeedLead);
+  const name = lead?.name || "Lead no longer in Leads";
+  const contact = lead?.email || lead?.phone || "";
+  const leadId = nurtureItem ? nurtureItem.lead?.id ?? null : (item as SpeedLead).id;
+
+  let next: { text: string; tone: "active" | "done" | "stopped" | "neutral" };
+  let last = "";
+  let progress: React.ReactNode;
+  if (nurtureItem) {
+    const sent = new Set(nurtureItem.lead ? sentStepsForLead(messages, nurtureItem.lead.id) : []);
+    const current = MESSAGE_STEPS.indexOf(nurtureItem.currentStep as (typeof MESSAGE_STEPS)[number]);
+    progress = (
+      <span className={cd.dots} aria-label={`${nurtureItem.status}: ${nurtureItem.currentStep || "no step"}`}>
+        {MESSAGE_STEPS.map((stepName, index) => {
+          const state = nurtureItem.status === "Completed" || sent.has(stepName)
+            ? "sent"
+            : index === current && nurtureItem.status === "Active"
+              ? "now"
+              : index === current && nurtureItem.status === "Stopped"
+                ? "stopped"
+                : "";
+          return <i key={stepName} data-state={state || undefined} />;
+        })}
+      </span>
+    );
+    if (nurtureItem.status === "Completed") next = { text: "Finished every message", tone: "done" };
+    else if (nurtureItem.status === "Stopped") next = { text: `Stopped at ${stepWords(nurtureItem.stoppedAtStep || nurtureItem.currentStep) || "an unknown step"}${nurtureItem.stopReason ? " · " + nurtureItem.stopReason : ""}`, tone: "stopped" };
+    else next = { text: `Next: ${stepWords(displayedNextTouch(nurtureItem.currentStep))}${nurtureItem.nextSendAt ? " · " + formatCampaignDate(nurtureItem.nextSendAt) : ""}`, tone: "active" };
+    last = shortDay(nurtureItem.lastSentAt || nurtureItem.createdAt);
+  } else {
+    const speed = item as SpeedLead;
+    progress = <span className={cd.channels}>Email {speed.emailSentStatus || "—"} · Text {speed.smsSentStatus || "—"}</span>;
+    next = speed.replied ? { text: "Replied", tone: "done" } : { text: speed.status || "No status", tone: "neutral" };
+    last = shortDay(speed.lastContactedAt || speed.createdAt);
+  }
+
+  return (
+    <div className={cd.person}>
+      <span className={cd.avatar} aria-hidden="true">{personInitials(name)}</span>
+      <span className={cd.who}>
+        <b>{name}</b>
+        {contact && <small>{contact}</small>}
+      </span>
+      {progress}
+      <span className={cd.next} data-tone={next.tone}><i aria-hidden="true" />{next.text}</span>
+      <span className={cd.last}>{last}</span>
+      <span className={cd.rowAction}>
+        {leadId ? <Link href={`/leads?lead=${encodeURIComponent(leadId)}`} aria-label={`Open ${name} in Leads`}>Open →</Link> : null}
+      </span>
     </div>
   );
 }
