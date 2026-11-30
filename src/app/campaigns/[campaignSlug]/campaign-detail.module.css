@@ -141,3 +141,10 @@
   .meter i { animation: none; }
   .person, .tab::after, .node { transition: none; }
 }
+.miniStrip[data-cells="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .miniStrip[data-cells="5"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .miniStrip, .miniStrip[data-cells="5"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .miniStrip div:nth-child(odd) { padding-left: 0; border-left: 0; }
+  .miniStrip div:nth-child(even) { padding-left: 18px; border-left: 1px solid var(--border-subtle); }
+}

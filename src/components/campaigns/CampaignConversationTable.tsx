@@ -3,7 +3,7 @@
 import { ArrowUpRight, Mail, MessageSquare } from "lucide-react";
 import { formatCampaignDate } from "@/lib/campaigns/campaign-date";
 import type { MessageLog } from "@/types/message-log";
-import StackedTable from "@/components/ui/StackedTable";
+import c from "./conversation-list.module.css";
 
 type LeadLike = {
   id: string;
@@ -62,12 +62,18 @@ export function groupConversations(
 }
 
 function health(item: Conversation) {
-  if (!item.messages.length) return ["No messages yet", "var(--text-muted)"];
-  if (item.failed === 0) return ["Healthy", "var(--healthy)"];
-  if (item.failed < item.messages.length) return ["Partial failure", "var(--warning)"];
-  return ["Needs attention", "var(--danger)"];
+  if (!item.messages.length) return ["No messages yet", "none"];
+  if (item.failed === 0) return ["Delivered", "ok"];
+  if (item.failed < item.messages.length) return ["Some failed", "warn"];
+  return ["Not delivered", "bad"];
 }
 
+const shortDate = (value: string) => formatCampaignDate(value).replace(/,? \d{4},?/, "").replace(/ (AM|PM) [A-Z]{3,4}$/, " $1");
+function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "L";
+}
+
+/** Calm conversation list: one row per lead, opens the thread on click. Same row grammar as the campaign people list. */
 export default function CampaignConversationTable({
   conversations,
   onOpen,
@@ -77,165 +83,42 @@ export default function CampaignConversationTable({
 }) {
   if (!conversations.length)
     return (
-      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-1)] px-6 py-14 text-center">
-        <MessageSquare className="mx-auto text-[var(--brand-primary)]" />
-        <h3 className="mt-4 font-serif text-xl text-[var(--text-primary)]">
-          No campaign conversations yet
-        </h3>
-        <p className="mt-2 text-sm text-[var(--text-muted)]">
-          Messages will appear here after Make.com sends the first campaign
-          communication.
-        </p>
+      <div className={c.empty}>
+        <MessageSquare size={22} aria-hidden="true" />
+        <h3>No campaign conversations yet</h3>
+        <p>Messages appear here after the first campaign message is sent.</p>
       </div>
     );
 
   return (
-    <>
-      <div className="grid gap-3 md:hidden">
-        {conversations.map((item) => {
-          const [label, color] = health(item);
-          return (
-            <button
-              key={item.leadId}
-              type="button"
-              onClick={() => onOpen(item)}
-              className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-4 text-left"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-[var(--text-primary)]">
-                    {item.lead?.name ?? "Deleted or unavailable lead"}
-                  </p>
-                  <p className="mt-1 break-anywhere text-xs text-[var(--text-muted)]">
-                    {item.lead?.email ||
-                      item.lead?.phone ||
-                      "Contact unavailable"}
-                  </p>
-                </div>
-                <ArrowUpRight size={17} className="shrink-0 text-[var(--brand-primary)]" />
-              </div>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <div className="rounded-xl bg-[var(--surface-2)] p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                    Messages
-                  </p>
-                  <p className="mt-1 font-bold text-[var(--text-primary)]">
-                    {item.messages.length} total
-                  </p>
-                  <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
-                    <MessageSquare size={11} className="inline" /> {item.sms}{" "}
-                    SMS · <Mail size={11} className="inline" /> {item.email}{" "}
-                    Email
-                  </p>
-                </div>
-                <div className="rounded-xl bg-[var(--surface-2)] p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                    Delivery
-                  </p>
-                  <p className="mt-1 text-xs font-bold" style={{ color }}>
-                    {label}
-                  </p>
-                  <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                    {item.lead?.currentStep || item.lead?.status || "No step"}
-                  </p>
-                </div>
-              </div>
-              <p className="mt-3 line-clamp-2 break-anywhere text-xs leading-5 text-[var(--text-secondary)]">
-                {item.lastPreview || "No message preview"}
-              </p>
-              <p className="mt-2 text-[10px] text-[var(--text-muted)]">
-                {formatCampaignDate(item.lastActivity)}
-              </p>
-            </button>
-          );
-        })}
+    <div className={c.list} aria-label="Conversations">
+      <div className={c.head} aria-hidden="true">
+        <span /><span>Lead</span><span>Where they are</span><span>Last message</span><span>Messages</span><span>Last activity</span>
       </div>
-
-      <StackedTable stackBelow={1100} className="hidden rounded-2xl bg-[var(--surface-1)] md:block">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-[var(--surface-2)] text-[var(--text-muted)]">
-            <tr>
-              {[
-                "Lead",
-                "Contact",
-                "Campaign Status",
-                "Sequence Progress",
-                "Total",
-                "SMS",
-                "Email",
-                "Delivery Health",
-                "Last Message",
-                "Last Activity",
-                "",
-              ].map((label) => (
-                <th
-                  key={label}
-                  className={`px-4 py-4 text-[10px] font-bold uppercase tracking-[.08em] ${label === "Lead" ? "min-w-32" : ""} ${label === "Contact" ? "min-w-56" : ""} ${label === "Campaign Status" ? "min-w-40" : ""} ${label === "Sequence Progress" ? "min-w-44" : ""} ${label === "Delivery Health" ? "min-w-40" : ""} ${label === "Last Message" ? "min-w-64" : ""} ${label === "Last Activity" ? "min-w-52" : ""}`}
-                >
-                  {label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {conversations.map((item) => {
-              const [label, color] = health(item);
-              return (
-                <tr
-                  key={item.leadId}
-                  tabIndex={0}
-                  onClick={() => onOpen(item)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      onOpen(item);
-                    }
-                  }}
-                  className="cursor-pointer border-t border-[var(--border-subtle)] transition hover:bg-[var(--surface-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--brand-primary)]"
-                >
-                  <td className="px-4 py-4 font-bold text-[var(--text-primary)]">
-                    {item.lead?.name ?? "Deleted or unavailable lead"}
-                  </td>
-                  <td className="break-anywhere px-4 py-4 text-[var(--text-muted)]">
-                    {item.lead?.email || item.lead?.phone || "—"}
-                  </td>
-                  <td className="px-4 py-4 text-[var(--text-secondary)]">
-                    {item.lead?.status || "Unavailable"}
-                  </td>
-                  <td className="px-4 py-4 text-[var(--text-secondary)]">
-                    {item.lead?.currentStep || "—"}
-                  </td>
-                  <td className="px-4 py-4 font-bold text-[var(--text-primary)]">
-                    {item.messages.length}
-                  </td>
-                  <td className="px-4 py-4 text-[var(--text-secondary)]">{item.sms}</td>
-                  <td className="px-4 py-4 text-[var(--text-secondary)]">{item.email}</td>
-                  <td className="px-4 py-4">
-                    <span
-                      className="rounded-full px-2 py-1 font-bold"
-                      style={{
-                        color,
-                        backgroundColor: `color-mix(in srgb, ${color} 14%, transparent)`,
-                      }}
-                    >
-                      {label}
-                    </span>
-                  </td>
-                  <td className="max-w-64 truncate px-4 py-4 text-[var(--text-muted)]">
-                    {item.lastPreview || "—"}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-4 text-[var(--text-muted)]">
-                    {formatCampaignDate(item.lastActivity)}
-                  </td>
-                  <td className="px-4 py-4 text-[var(--brand-primary)]">
-                    <ArrowUpRight size={15} />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </StackedTable>
-    </>
+      {conversations.map((item) => {
+        const [label, tone] = health(item);
+        const name = item.lead?.name ?? "Deleted or unavailable lead";
+        return (
+          <button key={item.leadId} type="button" className={c.row} onClick={() => onOpen(item)} aria-label={`Open conversation with ${name}`}>
+            <span className={c.avatar} aria-hidden="true">{initials(name)}</span>
+            <span className={c.who}>
+              <b>{name}</b>
+              <small>{item.lead?.email || item.lead?.phone || "Contact unavailable"}</small>
+            </span>
+            <span className={c.where}>
+              <b>{item.lead?.currentStep || "No step"}</b>
+              <small>{item.lead?.status || "Status unavailable"}</small>
+            </span>
+            <span className={c.preview}>{item.lastPreview || "No message preview"}</span>
+            <span className={c.counts}>
+              <b>{item.messages.length}</b>
+              <small><MessageSquare size={11} aria-hidden="true" /> {item.sms} · <Mail size={11} aria-hidden="true" /> {item.email}</small>
+              <i data-tone={tone}>{label}</i>
+            </span>
+            <span className={c.when}>{shortDate(item.lastActivity)}<ArrowUpRight size={14} aria-hidden="true" /></span>
+          </button>
+        );
+      })}
+    </div>
   );
 }

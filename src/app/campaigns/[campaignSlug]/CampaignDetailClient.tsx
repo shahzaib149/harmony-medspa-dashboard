@@ -485,7 +485,7 @@ export default function CampaignDetailClient({ slug, initial, initialError = "" 
               </div>
             ))}
           </section>
-          <CommunicationOverview messages={data.messages} />
+          <CommunicationOverview messages={data.messages} barOnly />
           <CampaignConversationTable
             conversations={conversations}
             onOpen={setConversation}
@@ -682,8 +682,8 @@ function CampaignLeadsPanel(props: {
       "airtableRecordId" in item && Boolean(item.lead),
   );
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#C9A84C]/15 bg-[#111117] p-3 sm:grid-cols-5 sm:gap-0 sm:divide-x sm:divide-white/10 sm:px-2 sm:py-3">
+    <div className="space-y-4">
+      <div className={cd.miniStrip} data-cells="5">
         {[
           ["Active", valid.filter((item) => item.status === "Active").length],
           ["Due Today", due],
@@ -694,14 +694,9 @@ function CampaignLeadsPanel(props: {
           ["Stopped", valid.filter((item) => item.status === "Stopped").length],
           ["Needs Attention", needsAttention],
         ].map(([label, value]) => (
-          <div
-            key={String(label)}
-            className={`rounded-lg bg-white/[.025] px-3 py-2 text-center sm:rounded-none sm:bg-transparent sm:py-0 ${label === "Needs Attention" ? "col-span-2 sm:col-span-1" : ""}`}
-          >
-            <p className="text-lg font-bold text-[#F0ECE4]">{value}</p>
-            <p className="text-[9px] uppercase tracking-wider text-[#9292A0]">
-              {label}
-            </p>
+          <div key={String(label)}>
+            <b>{value}</b>
+            <span>{label}</span>
           </div>
         ))}
       </div>
@@ -745,14 +740,14 @@ function CampaignLeadsPanel(props: {
             value={props.query}
             onChange={(event) => props.onQuery(event.target.value)}
             placeholder="Search name, email, or phone"
-            className="h-11 w-full rounded-xl border border-white/10 bg-transparent pl-9 pr-3 text-white"
+            className="h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-transparent pl-9 pr-3 text-[var(--text-primary)]"
           />
         </label>
         <select
           aria-label="Enrollment status"
           value={props.status}
           onChange={(event) => props.onStatus(event.target.value)}
-          className="h-11 w-full rounded-xl border border-white/10 bg-[#101016] px-3 text-white sm:w-auto"
+          className="h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[var(--text-primary)] sm:w-auto"
         >
           <option value="All">All Statuses</option>
           {["Active", "Stopped", "Completed"].map((value) => (
@@ -763,7 +758,7 @@ function CampaignLeadsPanel(props: {
           aria-label="Current step"
           value={props.step}
           onChange={(event) => props.onStep(event.target.value)}
-          className="h-11 w-full rounded-xl border border-white/10 bg-[#101016] px-3 text-white sm:w-auto"
+          className="h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[var(--text-primary)] sm:w-auto"
         >
           <option value="All">All Steps</option>
           {[
@@ -776,18 +771,18 @@ function CampaignLeadsPanel(props: {
             <option key={value}>{value}</option>
           ))}
         </select>
-        {props.canAdd && <button onClick={props.onAdd} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#C9A84C] px-4 py-2 text-sm font-bold text-black"><Plus size={16} />Add Leads</button>}
+        {props.canAdd && <button onClick={props.onAdd} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-sm font-bold text-[var(--primary-foreground)]"><Plus size={16} />Add Leads</button>}
       </div>
       {valid.length === 0 && disconnected.length === 0 ? (
         <EmptyLeads onAdd={props.canAdd ? props.onAdd : undefined} />
       ) : visibleValid.length === 0 ? (
-        <div className="rounded-xl border border-white/10 p-10 text-center">
-          <h3 className="font-serif text-xl text-white">
+        <div className="rounded-xl border border-[var(--border-subtle)] p-10 text-center">
+          <h3 className="font-serif text-xl text-[var(--text-primary)]">
             {disconnected.length && valid.length === 0
               ? "Enrollment records need attention"
               : "No Leads match these filters"}
           </h3>
-          <p className="mt-2 text-sm text-[#9292A0]">
+          <p className="mt-2 text-sm text-[var(--text-muted)]">
             {disconnected.length && valid.length === 0
               ? "Enrollment records exist, but they are not linked to available Leads."
               : "Clear filters to return to the full campaign list."}
@@ -795,7 +790,7 @@ function CampaignLeadsPanel(props: {
           {valid.length > 0 && (
             <button
               onClick={props.onClear}
-              className="mt-4 text-sm font-bold text-[#C9A84C]"
+              className="mt-4 text-sm font-bold text-[var(--brand-primary)]"
             >
               Clear filters
             </button>
@@ -976,14 +971,14 @@ function NurtureOperationalTable({
             <article
               key={item.airtableRecordId}
               onClick={() => open(item)}
-              className="relative rounded-2xl border border-white/10 bg-[#111117] p-4"
+              className="relative rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-4"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-white">
+                  <p className="truncate text-sm font-bold text-[var(--text-primary)]">
                     {item.lead!.name}
                   </p>
-                  <p className="mt-1 break-anywhere text-xs text-[#9292A0]">
+                  <p className="mt-1 break-anywhere text-xs text-[var(--text-muted)]">
                     {item.lead!.email || item.lead!.phone}
                   </p>
                 </div>
@@ -998,15 +993,15 @@ function NurtureOperationalTable({
                           : item.airtableRecordId,
                       )
                     }
-                    className="grid size-10 place-items-center rounded-xl border border-white/10 text-[#9292A0]"
+                    className="grid size-10 place-items-center rounded-xl border border-[var(--border-subtle)] text-[var(--text-muted)]"
                   >
                     <MoreHorizontal size={18} />
                   </button>
                   {menu === item.airtableRecordId && (
-                    <div className="absolute right-4 top-14 z-20 w-48 rounded-xl border border-[#C9A84C]/15 bg-[#0A0A0D] p-1 shadow-xl">
+                    <div className="absolute right-4 top-14 z-20 w-48 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-1 shadow-xl">
                       <button
                         onClick={() => open(item)}
-                        className="min-h-11 w-full rounded-lg px-3 text-left text-xs text-white"
+                        className="min-h-11 w-full rounded-lg px-3 text-left text-xs text-[var(--text-primary)]"
                       >
                         View Lead
                       </button>
@@ -1016,7 +1011,7 @@ function NurtureOperationalTable({
                             `/campaigns/14-day-nurture?tab=conversations&lead=${item.lead!.id}`,
                           )
                         }
-                        className="min-h-11 w-full rounded-lg px-3 text-left text-xs text-white"
+                        className="min-h-11 w-full rounded-lg px-3 text-left text-xs text-[var(--text-primary)]"
                       >
                         Open Conversation
                       </button>
@@ -1024,7 +1019,7 @@ function NurtureOperationalTable({
                         <button
                           disabled={stopping}
                           onClick={() => requestStop(item)}
-                          className="min-h-11 w-full rounded-lg px-3 text-left text-xs text-[#F58A91]"
+                          className="min-h-11 w-full rounded-lg px-3 text-left text-xs text-[var(--danger-text)]"
                         >
                           Stop Nurture
                         </button>
@@ -1033,7 +1028,7 @@ function NurtureOperationalTable({
                         <button
                           disabled={removing}
                           onClick={() => requestRemove(item)}
-                          className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs text-[#F58A91]"
+                          className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs text-[var(--danger-text)]"
                         >
                           <Trash2 size={14} /> Remove from Campaign
                         </button>
@@ -1045,14 +1040,14 @@ function NurtureOperationalTable({
               <div className="mt-3 flex flex-wrap gap-2">
                 <CampaignStatusBadge status={item.status} />
                 {item.lead!.replied && (
-                  <span className="rounded-full bg-[#4ECDC4]/10 px-2 py-1 text-[10px] text-[#4ECDC4]">
+                  <span className="rounded-full bg-[var(--success-bg)] px-2 py-1 text-[10px] text-[var(--success-text)]">
                     Replied
                   </span>
                 )}
               </div>
               <div className="mt-3 grid grid-cols-2 gap-2">
-                <div className="rounded-xl bg-white/[.03] p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-[#7F8997]">
+                <div className="rounded-xl bg-[var(--surface-2)] p-3">
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
                     Journey progress
                   </p>
                   <div className="mt-2">
@@ -1063,16 +1058,16 @@ function NurtureOperationalTable({
                     />
                   </div>
                 </div>
-                <div className="rounded-xl bg-white/[.03] p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-[#7F8997]">
+                <div className="rounded-xl bg-[var(--surface-2)] p-3">
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
                     Next touch
                   </p>
                   <div className="mt-2 text-xs">
                     <NextTouch item={item} />
                   </div>
                 </div>
-                <div className="rounded-xl bg-white/[.03] p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-[#7F8997]">
+                <div className="rounded-xl bg-[var(--surface-2)] p-3">
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
                     Delivery health
                   </p>
                   <p
@@ -1081,19 +1076,19 @@ function NurtureOperationalTable({
                   >
                     {health.label}
                   </p>
-                  <p className="mt-1 text-[10px] text-[#9292A0]">
+                  <p className="mt-1 text-[10px] text-[var(--text-muted)]">
                     {health.sent} sent
                     {health.failed ? ` · ${health.failed} failed` : ""}
                   </p>
                 </div>
-                <div className="rounded-xl bg-white/[.03] p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-[#7F8997]">
+                <div className="rounded-xl bg-[var(--surface-2)] p-3">
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
                     Last activity
                   </p>
-                  <p className="mt-2 text-xs text-[#B8B8C2]">
+                  <p className="mt-2 text-xs text-[var(--text-secondary)]">
                     {relative(last)}
                   </p>
-                  <p className="mt-1 text-[10px] text-[#9292A0]">
+                  <p className="mt-1 text-[10px] text-[var(--text-muted)]">
                     {formatCampaignDate(last)}
                   </p>
                 </div>
@@ -1102,9 +1097,9 @@ function NurtureOperationalTable({
           );
         })}
       </div>
-      <StackedTable stackBelow={900} className="hidden rounded-xl border border-white/10 md:block">
+      <StackedTable stackBelow={900} className="hidden md:block">
         <table className="w-full text-left text-xs">
-          <thead className="bg-[#0D0D12] text-[#858592]">
+          <thead className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
             <tr>
               {[
                 "Lead",
@@ -1133,17 +1128,17 @@ function NurtureOperationalTable({
                   onKeyDown={(event) => {
                     if (event.key === "Enter") open(item);
                   }}
-                  className="cursor-pointer border-t border-white/5 transition-colors hover:bg-white/[.025] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C9A84C]"
+                  className="cursor-pointer border-t border-[var(--border-subtle)] transition-colors hover:bg-[color-mix(in_srgb,var(--brand-primary-soft)_35%,transparent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--brand-primary)]"
                 >
                   <td className="p-3">
-                    <p className="font-bold text-white">{item.lead!.name}</p>
-                    <p className="mt-1 text-[11px] text-[#9292A0]">
+                    <p className="font-bold text-[var(--text-primary)]">{item.lead!.name}</p>
+                    <p className="mt-1 text-[11px] text-[var(--text-muted)]">
                       {item.lead!.email || item.lead!.phone}
                     </p>
                     <div className="mt-2 flex gap-1">
                       <CampaignStatusBadge status={item.lead!.status} />
                       {item.lead!.replied && (
-                        <span className="rounded-full bg-[#4ECDC4]/10 px-2 py-1 text-[10px] text-[#4ECDC4]">
+                        <span className="rounded-full bg-[var(--success-bg)] px-2 py-1 text-[10px] text-[var(--success-text)]">
                           Replied
                         </span>
                       )}
@@ -1163,7 +1158,7 @@ function NurtureOperationalTable({
                     <p className="font-bold" style={{ color: health.color }}>
                       {health.label}
                     </p>
-                    <p className="mt-1 text-[10px] text-[#9292A0]">
+                    <p className="mt-1 text-[10px] text-[var(--text-muted)]">
                       {health.sent} sent
                       {health.failed ? ` · ${health.failed} failed` : ""}
                       {health.lastChannel ? ` · ${health.lastChannel}` : ""}
@@ -1172,16 +1167,16 @@ function NurtureOperationalTable({
                   <td className="p-3">
                     <CampaignStatusBadge status={item.status} />
                     {item.status === "Stopped" && (
-                      <p className="mt-1 text-[10px] text-[#9292A0]">
+                      <p className="mt-1 text-[10px] text-[var(--text-muted)]">
                         {item.stopReason || "Reason unavailable"}
                       </p>
                     )}
                   </td>
-                  <td className="p-3 text-[#B8B8C2]">
+                  <td className="p-3 text-[var(--text-secondary)]">
                     <span title={formatCampaignDate(last)}>
                       {relative(last)}
                     </span>
-                    <p className="mt-1 text-[10px] text-[#9292A0]">
+                    <p className="mt-1 text-[10px] text-[var(--text-muted)]">
                       {formatCampaignDate(last)}
                     </p>
                   </td>
@@ -1198,15 +1193,15 @@ function NurtureOperationalTable({
                             : item.airtableRecordId,
                         )
                       }
-                      className="rounded-lg p-2 text-[#9292A0] hover:bg-white/5"
+                      className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--surface-hover)]"
                     >
                       <MoreHorizontal size={17} />
                     </button>
                     {menu === item.airtableRecordId && (
-                      <div className="absolute right-3 top-11 z-20 w-44 rounded-xl border border-[#C9A84C]/15 bg-[#0A0A0D] p-1 shadow-xl">
+                      <div className="absolute right-3 top-11 z-20 w-44 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-1 shadow-xl">
                         <button
                           onClick={() => open(item)}
-                          className="block w-full rounded-lg px-3 py-2 text-left text-xs text-white"
+                          className="block w-full rounded-lg px-3 py-2 text-left text-xs text-[var(--text-primary)]"
                         >
                           View Lead
                         </button>
@@ -1216,7 +1211,7 @@ function NurtureOperationalTable({
                               `/campaigns/14-day-nurture?tab=conversations&lead=${item.lead!.id}`,
                             )
                           }
-                          className="block w-full rounded-lg px-3 py-2 text-left text-xs text-white"
+                          className="block w-full rounded-lg px-3 py-2 text-left text-xs text-[var(--text-primary)]"
                         >
                           Open Conversation
                         </button>
@@ -1224,7 +1219,7 @@ function NurtureOperationalTable({
                           <button
                             disabled={stopping}
                             onClick={() => requestStop(item)}
-                            className="block w-full rounded-lg px-3 py-2 text-left text-xs text-[#F58A91]"
+                            className="block w-full rounded-lg px-3 py-2 text-left text-xs text-[var(--danger-text)]"
                           >
                             Stop Nurture
                           </button>
@@ -1233,7 +1228,7 @@ function NurtureOperationalTable({
                           <button
                             disabled={removing}
                             onClick={() => requestRemove(item)}
-                            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-[#F58A91]"
+                            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-[var(--danger-text)]"
                           >
                             <Trash2 size={14} /> Remove from Campaign
                           </button>
@@ -1252,18 +1247,18 @@ function NurtureOperationalTable({
 }
 function NextTouch({ item }: { item: NurtureEnrollment }) {
   if (item.status === "Completed")
-    return <p className="font-bold text-[#4ECDC4]">Completed</p>;
+    return <p className="font-bold text-[var(--success-text)]">Completed</p>;
   if (item.status === "Stopped")
-    return <p className="text-[#9292A0]">No future messages</p>;
+    return <p className="text-[var(--text-muted)]">No future messages</p>;
   return (
     <div>
-      <p className="font-bold text-white">{displayedNextTouch(item.currentStep)}</p>
+      <p className="font-bold text-[var(--text-primary)]">{displayedNextTouch(item.currentStep)}</p>
       <p
-        className={`mt-1 text-[10px] ${item.nextSendAt && Date.parse(item.nextSendAt) < REFERENCE_NOW ? "text-amber-300" : "text-[#9292A0]"}`}
+        className={`mt-1 text-[10px] ${item.nextSendAt && Date.parse(item.nextSendAt) < REFERENCE_NOW ? "text-[var(--warning-text)]" : "text-[var(--text-muted)]"}`}
       >
         {relative(item.nextSendAt)}
       </p>
-      <p className="mt-1 text-[#B8B8C2]">
+      <p className="mt-1 text-[var(--text-secondary)]">
         {formatCampaignDate(item.nextSendAt)}
       </p>
     </div>
@@ -1287,16 +1282,16 @@ function relative(value: string | null | undefined) {
 }
 function EmptyLeads({ onAdd }: { onAdd?: () => void }) {
   return (
-    <div className="rounded-xl border border-white/10 p-12 text-center">
-      <h3 className="font-serif text-xl text-white">
+    <div className="rounded-xl border border-[var(--border-subtle)] p-12 text-center">
+      <h3 className="font-serif text-xl text-[var(--text-primary)]">
         No Leads in this campaign yet
       </h3>
-      <p className="mt-2 text-sm text-[#9292A0]">
+      <p className="mt-2 text-sm text-[var(--text-muted)]">
         Add eligible Leads to begin the 14-Day Nurture sequence.
       </p>
       {onAdd && <button
         onClick={onAdd}
-        className="mt-5 rounded-xl bg-[#C9A84C] px-4 py-2 text-sm font-bold text-black"
+        className="mt-5 rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-sm font-bold text-[var(--primary-foreground)]"
       >
         Add Leads
       </button>}
@@ -1313,14 +1308,14 @@ function LeadTable({ items }: { items: Array<NurtureEnrollment | SpeedLead> }) {
         {speedLeads.map((item) => (
           <article
             key={item.id}
-            className="rounded-2xl border border-white/10 bg-[#111117] p-4"
+            className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-white">
+                <p className="truncate text-sm font-bold text-[var(--text-primary)]">
                   {item.name}
                 </p>
-                <p className="mt-1 break-anywhere text-xs text-[#9292A0]">
+                <p className="mt-1 break-anywhere text-xs text-[var(--text-muted)]">
                   {item.email || item.phone}
                 </p>
               </div>
@@ -1337,12 +1332,12 @@ function LeadTable({ items }: { items: Array<NurtureEnrollment | SpeedLead> }) {
               ].map(([label, value]) => (
                 <div
                   key={label}
-                  className="min-w-0 rounded-xl bg-white/[.03] p-3"
+                  className="min-w-0 rounded-xl bg-[var(--surface-2)] p-3"
                 >
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-[#7F8997]">
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
                     {label}
                   </p>
-                  <p className="mt-1 break-anywhere text-xs text-[#F0ECE4]">
+                  <p className="mt-1 break-anywhere text-xs text-[var(--text-primary)]">
                     {value}
                   </p>
                 </div>
@@ -1351,9 +1346,9 @@ function LeadTable({ items }: { items: Array<NurtureEnrollment | SpeedLead> }) {
           </article>
         ))}
       </div>
-      <StackedTable stackBelow={900} className="hidden rounded-xl border border-white/10 md:block">
+      <StackedTable stackBelow={900} className="hidden md:block">
         <table className="w-full text-left text-xs">
-          <thead className="bg-white/5 text-[#858592]">
+          <thead className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
             <tr>
               {[
                 "Lead",
@@ -1375,28 +1370,28 @@ function LeadTable({ items }: { items: Array<NurtureEnrollment | SpeedLead> }) {
           <tbody>
             {items.map((item) =>
               "airtableRecordId" in item ? null : (
-                <tr key={item.id} className="border-t border-white/5">
-                  <td className="p-3 font-bold text-white">{item.name}</td>
-                  <td className="p-3 text-[#B8B8C2]">
+                <tr key={item.id} className="border-t border-[var(--border-subtle)]">
+                  <td className="p-3 font-bold text-[var(--text-primary)]">{item.name}</td>
+                  <td className="p-3 text-[var(--text-secondary)]">
                     {item.email || item.phone}
                   </td>
                   <td className="p-3">
                     <CampaignStatusBadge status={item.status} />
                   </td>
-                  <td className="p-3 text-[#B8B8C2]">{item.source}</td>
-                  <td className="p-3 text-[#B8B8C2]">
+                  <td className="p-3 text-[var(--text-secondary)]">{item.source}</td>
+                  <td className="p-3 text-[var(--text-secondary)]">
                     {item.emailSentStatus || "—"}
                   </td>
-                  <td className="p-3 text-[#B8B8C2]">
+                  <td className="p-3 text-[var(--text-secondary)]">
                     {item.smsSentStatus || "—"}
                   </td>
-                  <td className="p-3 text-[#B8B8C2]">
+                  <td className="p-3 text-[var(--text-secondary)]">
                     {item.replied ? "Yes" : "No"}
                   </td>
-                  <td className="p-3 text-[#B8B8C2]">
+                  <td className="p-3 text-[var(--text-secondary)]">
                     {formatCampaignDate(item.createdAt)}
                   </td>
-                  <td className="p-3 text-[#B8B8C2]">
+                  <td className="p-3 text-[var(--text-secondary)]">
                     {formatCampaignDate(item.lastContactedAt)}
                   </td>
                 </tr>

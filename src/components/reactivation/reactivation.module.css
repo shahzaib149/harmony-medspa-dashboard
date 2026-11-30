@@ -276,3 +276,43 @@
 .rowMenuSheet { min-width:0; padding:10px; border-radius:16px; }
 .rowMenuSheet button { min-height:48px; font-size:14px; }
 @media(max-width:640px) { .bulkBar { padding:0 16px 12px; } .bulkBar .button { margin-left:0; width:100%; } }
+
+/* Campaign page body (Nov 30): calm panels, serif titles, open lists. Scoped so dialogs and the patient drawer keep their look. */
+.campaignBody .panel { border: 0; border-radius: 24px; background: color-mix(in srgb, var(--surface-1) 78%, transparent); box-shadow: 0 1px 2px rgba(43,40,30,.04), 0 0 0 1px var(--border-subtle); }
+.campaignBody .toolbar { padding: 22px 26px 16px; border-bottom: 0; }
+.campaignBody .toolbar h3 { font-family: var(--font-display), Georgia, serif; font-size: 22px; font-weight: 560; letter-spacing: -.01em; }
+.campaignBody .toolbar .muted { margin-top: 2px; line-height: 1.5; }
+.campaignBody .button { min-height: 40px; border-radius: 12px; font-size: 13px; font-weight: 600; color: var(--text-secondary); transition: color .2s, border-color .2s; }
+.campaignBody .button:not(:disabled):hover { color: var(--text-primary); border-color: color-mix(in srgb, var(--brand-primary) 45%, var(--border-subtle)); }
+.campaignBody .sequence { position: relative; padding: 4px 26px 22px; gap: 0; }
+.campaignBody .sequence::before { content: ""; position: absolute; left: 44px; top: 26px; bottom: 44px; width: 2px; background: color-mix(in srgb, var(--brand-primary) 22%, var(--border-subtle)); }
+.campaignBody .sequence article { position: relative; padding: 12px 0; }
+.campaignBody .sequence .avatar { position: relative; z-index: 1; width: 38px; height: 38px; border-radius: 50%; background: var(--surface-1); color: var(--brand-primary); box-shadow: 0 0 0 1px var(--border-subtle); }
+.campaignBody .sequence small { font-weight: 800; letter-spacing: .14em; }
+.campaignBody .sequence h4 { font-size: 14px; font-weight: 700; }
+.campaignBody .sequence p { font-size: 12.5px; }
+.campaignBody .footer { padding: 14px 26px 20px; border-top: 1px solid var(--border-subtle); font-size: 12px; }
+.campaignBody .breakdown { padding: 6px 26px 26px; gap: 20px; }
+.campaignBody .breakdown > div { font-size: 13px; color: var(--text-secondary); }
+.campaignBody .breakdown strong { min-width: 42px; text-align: right; font-family: var(--font-display), Georgia, serif; font-size: 18px; font-weight: 560; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.campaignBody .progress { height: 5px; background: color-mix(in srgb, var(--border-subtle) 70%, transparent); }
+.campaignBody .progress i { transform-origin: left; animation: barIn .9s var(--ease-out, ease) .25s both; }
+@keyframes barIn { from { transform: scaleX(0); } }
+.campaignBody .miniList { display: grid; gap: 2px; padding: 0 14px 14px; }
+.campaignBody .miniList > div, .campaignBody .miniList > button { padding: 12px; border-bottom: 0; border-radius: 14px; font-size: 13px; transition: background-color .3s var(--ease-out, ease), box-shadow .3s var(--ease-out, ease); }
+.campaignBody .miniList > div + div, .campaignBody .miniList > button + button { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--border-subtle) 65%, transparent); }
+.campaignBody .miniList > button:hover { background: var(--surface-1); box-shadow: 0 14px 30px -24px rgba(60,45,20,.45), 0 0 0 1px var(--border-subtle); }
+.campaignBody .miniList > p { padding: 12px; }
+.campaignBody .emailPreviews { padding: 0 26px 22px; }
+.campaignBody .filters { padding: 4px 26px 18px; }
+.campaignBody .table th { background: transparent; border-bottom: 1px solid var(--border-subtle); font-size: 10.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.campaignBody .table td { padding: 15px 14px; border-top-color: color-mix(in srgb, var(--border-subtle) 65%, transparent); }
+.campaignBody .table tbody tr { transition: background-color .25s var(--ease-out, ease); }
+.campaignBody .table tbody tr:hover { background: color-mix(in srgb, var(--brand-primary-soft) 35%, transparent); }
+@media (max-width: 540px) {
+  .campaignBody .toolbar, .campaignBody .filters, .campaignBody .footer { padding-left: 18px; padding-right: 18px; }
+  .campaignBody .sequence { padding-left: 18px; padding-right: 18px; }
+  .campaignBody .sequence::before { left: 36px; }
+  .campaignBody .breakdown, .campaignBody .emailPreviews { padding-left: 18px; padding-right: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .campaignBody .progress i { animation: none; } .campaignBody .miniList > *, .campaignBody .table tbody tr { transition: none; } }
