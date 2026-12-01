@@ -1573,3 +1573,25 @@
     }
   }
 }
+
+/* ===== Dec 2026: dashboard-standard header (campaign kit) ===== */
+.titleAccent { font-style: italic; font-weight: 500; color: var(--brand-primary); }
+/* Section headings read like the rest of the dashboard: serif title, quiet line under it. */
+.section { margin: 0 0 34px; animation: aeoIn .5s cubic-bezier(.2,.7,.2,1) both; }
+.sectionIcon { display: none; }
+.sectionTitle { margin-bottom: 16px; }
+.sectionTitle h2 { font-family: var(--font-display), Georgia, serif; font-size: 23px; font-weight: 560; letter-spacing: -.02em; line-height: 1.15; }
+.sectionTitle p { margin-top: 4px; font-size: 13px; color: var(--text-secondary); }
+/* Soft ring panels with a calm lift, as on Campaigns and Overview. */
+.card, .engineCard, .roadmapCard {
+  border: 0;
+  border-radius: 20px;
+  background: var(--surface-1);
+  box-shadow: 0 0 0 1px var(--border-subtle), 0 18px 40px -32px rgba(60, 40, 10, .35);
+  transition: transform .25s cubic-bezier(.2,.7,.2,1), box-shadow .25s ease;
+}
+.engineCard:hover, .roadmapCard:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand-primary) 35%, var(--border-subtle)), 0 22px 44px -30px rgba(60, 40, 10, .45); }
+.card h3 { font-size: 14px; font-weight: 700; }
+@keyframes aeoIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .section { animation: none; } .engineCard, .roadmapCard { transition: none; } }
+@media (max-width: 640px) { .sectionTitle h2 { font-size: 20px; } }

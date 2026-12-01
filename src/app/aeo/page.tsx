@@ -9,10 +9,7 @@ export default async function AeoPage() {
   await requirePageAuth({ next: "/aeo" });
   const data = await loadAeoReport();
   return (
-    <DashboardLayout
-      title="AI Search"
-      subtitle="Harmony's presence in the next generation of search"
-    >
+    <DashboardLayout title="AI Search" titleInPage>
       <AeoReport data={data} />
     </DashboardLayout>
   );

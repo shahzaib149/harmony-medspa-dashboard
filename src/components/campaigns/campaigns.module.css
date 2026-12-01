@@ -120,3 +120,24 @@
   .card, .spotlight, .open svg, .spotCta svg { transition: none; }
   .card:hover, .spotlight:hover { transform: none; }
 }
+
+/* ===== Dec 2026: Campaigns list in the dashboard-standard style ===== */
+.titleAccent { font-style: italic; font-weight: 500; color: var(--brand-primary); }
+/* Live now: a quiet line under the numbers, not a box. */
+.page > .live { margin-top: -6px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 18px; }
+.page > .live .liveHead { gap: 14px; }
+.page > .live .liveItem { min-height: 0; }
+.page > .live .liveIcon { width: 34px; height: 34px; border-radius: 11px; }
+/* Filters: plain text, no box behind them. */
+.filterRow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 26px; border-bottom: 1px solid var(--border-subtle); }
+.statusTabs { margin-bottom: -1px; border-bottom: 0; }
+.typeLinks { display: flex; gap: 4px; padding-bottom: 10px; }
+.typeLinks button { padding: 4px 10px; border-radius: 99px; font-size: 13px; font-weight: 600; color: var(--text-muted); background: none; transition: color .2s, background-color .2s; }
+.typeLinks button:hover { color: var(--text-primary); }
+.typeLinks button[aria-pressed="true"] { color: var(--brand-primary-strong); background: color-mix(in srgb, var(--brand-primary) 12%, transparent); }
+.searchSlot { flex: 1 1 220px; max-width: 340px; margin-left: auto; padding-bottom: 8px; }
+@media (max-width: 760px) {
+  .page > .live { grid-template-columns: 1fr; gap: 8px; }
+  .searchSlot { max-width: none; margin-left: 0; flex-basis: 100%; order: -1; }
+  .statusTabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+}

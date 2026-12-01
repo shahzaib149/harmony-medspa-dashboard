@@ -89,6 +89,9 @@
   .tab { flex: none; white-space: nowrap; }
 }
 
+/* ARIA tablists (role="tab") use aria-selected. */
+.tab[aria-selected="true"] { color: var(--text-primary); }
+.tab[aria-selected="true"]::after { transform: scaleX(1); opacity: 1; }
 /* Link tabs (detail pages use links with aria-current). */
 a.tab { text-decoration: none; }
 .tab[aria-current="page"] { color: var(--text-primary); }

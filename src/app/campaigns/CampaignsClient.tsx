@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { Activity, ArrowRight, CalendarClock, Gift, Megaphone, MessageSquare, RefreshCw, SearchX, Sparkles, Users, Zap } from "lucide-react";
+import { ArrowRight, CalendarClock, Gift, Loader2, RefreshCw, SearchX, Sparkles, Zap } from "lucide-react";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { Button, ButtonLink, Card, EmptyState, PageHero, SearchField, SegmentedControl, StatCard } from "@/components/ui/kit";
+import Link from "next/link";
+import { Button, EmptyState, SearchField } from "@/components/ui/kit";
+import h from "@/components/campaigns/workspace/campaign-head.module.css";
 import CampaignCard, { FailedCampaignCard } from "@/components/campaigns/CampaignCard";
 import CampaignSpotlight from "@/components/campaigns/CampaignSpotlight";
 import c from "@/components/campaigns/campaigns.module.css";
@@ -13,7 +15,7 @@ import {
 import { countdown, relativeTime } from "@/lib/campaigns/paginate";
 import { BLACK_FRIDAY_NAME, BLACK_FRIDAY_PATH, SEND_STEPS, nextSend } from "@/lib/black-friday/campaign";
 import { GIFT_BONUS_ENDS_AT, GIFT_BONUS_STARTS_AT, GIFT_CARDS_NAME } from "@/lib/gift-cards/campaign";
-import { DEFAULT_CAMPAIGN } from "@/lib/reactivation/model";
+import { DEFAULT_CAMPAIGN_LABEL } from "@/lib/reactivation/model";
 import { CAMPAIGNS } from "@/lib/campaigns/registry";
 import type { CampaignsOverview } from "@/lib/campaigns/overview";
 
@@ -102,7 +104,7 @@ export default function CampaignsClient({ initial }: { initial: CampaignsOvervie
       ...registry,
       { key: "black-friday", name: BLACK_FRIDAY_NAME, status: data.blackFriday?.status ?? "Active", type: "Automatic", text: bf?.description ?? "", model: bf },
       { key: "gift-cards", name: GIFT_CARDS_NAME, status: data.giftCards?.status ?? "Active", type: "Automatic", text: gift?.description ?? "", model: gift },
-      { key: "reactivation", name: DEFAULT_CAMPAIGN, status: reactivationStatus(data.reactivation), type: "Manual Enrollment", text: "", model: reactivationOk ? reactivationCard(data.reactivation) : null },
+      { key: "reactivation", name: DEFAULT_CAMPAIGN_LABEL, status: reactivationStatus(data.reactivation), type: "Manual Enrollment", text: "", model: reactivationOk ? reactivationCard(data.reactivation) : null },
     ];
   }, [data]);
 
@@ -120,10 +122,10 @@ export default function CampaignsClient({ initial }: { initial: CampaignsOvervie
   const registry = data.campaigns ?? [];
   const running = items.filter((item) => item.status === "Active").length;
   const kpis = [
-    { label: "Campaigns running", value: running, hint: `of ${TOTAL_CAMPAIGNS} campaigns`, icon: <Megaphone size={18} />, accent: "var(--brand-primary)" },
-    { label: "People in campaigns", value: registry.reduce((t, s) => t + s.totalLeads, 0) + (data.reactivation?.metrics.total ?? 0) + (data.blackFriday?.metrics.contacts ?? 0) + (data.giftCards?.metrics.requests ?? 0), hint: "leads, patients and Black Friday contacts", icon: <Users size={18} />, accent: "var(--accent-teal)" },
-    { label: "Messages sent", value: registry.reduce((t, s) => t + s.messagesSent, 0) + (data.reactivation?.metrics.email ?? 0) + (data.blackFriday?.metrics.messagesSent ?? 0) + (data.giftCards?.metrics.confirmations ?? 0), hint: "emails and texts, all campaigns", icon: <MessageSquare size={18} />, accent: "var(--accent-rose)" },
-    { label: "In progress now", value: registry.reduce((t, s) => t + s.activeLeads, 0) + (data.reactivation?.metrics.active ?? 0) + (data.giftCards?.metrics.open ?? 0), hint: "mid-sequence or awaiting follow-up", icon: <Activity size={18} />, accent: "var(--accent-sage)" },
+    { label: "Campaigns running", value: running, hint: `of ${TOTAL_CAMPAIGNS} campaigns` },
+    { label: "People in campaigns", value: registry.reduce((t, s) => t + s.totalLeads, 0) + (data.reactivation?.metrics.total ?? 0) + (data.blackFriday?.metrics.contacts ?? 0) + (data.giftCards?.metrics.requests ?? 0), hint: "leads, patients and Black Friday contacts" },
+    { label: "Messages sent", value: registry.reduce((t, s) => t + s.messagesSent, 0) + (data.reactivation?.metrics.email ?? 0) + (data.blackFriday?.metrics.messagesSent ?? 0) + (data.giftCards?.metrics.confirmations ?? 0), hint: "emails and texts, all campaigns" },
+    { label: "In progress now", value: registry.reduce((t, s) => t + s.activeLeads, 0) + (data.reactivation?.metrics.active ?? 0) + (data.giftCards?.metrics.open ?? 0), hint: "mid-sequence or awaiting follow-up" },
   ];
 
   const next = data.blackFriday ? nextSend(data.blackFriday.steps, new Date(now)) : null;
@@ -140,27 +142,53 @@ export default function CampaignsClient({ initial }: { initial: CampaignsOvervie
 
   return (
     <div className={c.page}>
-      <PageHero
-        id="campaigns-title"
-        eyebrow="Growth automations"
-        title={<>Campaign <em>command center</em></>}
-        text={<>{running} of {TOTAL_CAMPAIGNS} campaigns running.{next ? ` Next Black Friday send (${SEND_STEPS.find((s) => s.id === next.step.id)?.label.toLowerCase()}) goes out ${countdown(Date.parse(next.at), now)}.` : ""} Every lead, patient and message in one place.</>}
-        actions={<>
-          {spotlight ? <ButtonLink href={BLACK_FRIDAY_PATH} variant="primary" icon={<Sparkles size={15} />}>Black Friday workspace <ArrowRight size={15} /></ButtonLink> : null}
-          <Button onClick={() => void refresh()} loading={refreshing} icon={<RefreshCw size={15} />}>{refreshing ? "Refreshing…" : "Refresh"}</Button>
-        </>}
-        aside={<LiveNow items={live} />}
-      />
+      <header className={h.head}>
+        <div className="min-w-0">
+          <p className={h.eyebrow}>Growth automations</p>
+          <h1 id="campaigns-title" className={h.title}>
+            <span>Campaign <em className={c.titleAccent}>command center</em></span>
+            <span className={h.state} data-running={running ? "" : undefined}><i />{running} running</span>
+          </h1>
+          <p className={h.lead}>
+            {next ? `Next Black Friday send (${SEND_STEPS.find((s) => s.id === next.step.id)?.label.toLowerCase()}) goes out ${countdown(Date.parse(next.at), now)}. ` : ""}Every lead, patient and message in one place.
+          </p>
+        </div>
+        <div className={h.headActions}>
+          {spotlight ? <Link href={BLACK_FRIDAY_PATH} className={h.primary}><Sparkles size={15} aria-hidden="true" /> Black Friday workspace <ArrowRight size={15} aria-hidden="true" /></Link> : null}
+          <button type="button" className={h.ghost} onClick={() => void refresh()} disabled={refreshing}>
+            {refreshing ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={15} aria-hidden="true" />}
+            {refreshing ? "Refreshing…" : "Refresh"}
+          </button>
+        </div>
+      </header>
 
-      <section className={c.kpis} aria-label="Campaign totals">
-        {kpis.map((kpi, i) => <StatCard key={kpi.label} {...kpi} index={i + 1} />)}
+      <section className={h.strip} data-cells="4" aria-label="Campaign totals">
+        {kpis.map((kpi) => (
+          <div key={kpi.label} className={h.cell}>
+            <span className={h.kicker}>{kpi.label}</span>
+            <strong className={h.big}>{kpi.value.toLocaleString("en-US")}</strong>
+            <span className={h.sub}>{kpi.hint}</span>
+          </div>
+        ))}
       </section>
 
-      <Card padded={false} index={4} className={c.toolbar}>
-        <SearchField label="Search campaigns" value={query} onChange={setQuery} />
-        <SegmentedControl label="Filter by status" value={status} onChange={setStatus} options={statusPills.map((s) => ({ value: s, label: s, count: counts[s] ?? 0 }))} />
-        <SegmentedControl label="Filter by type" value={type} onChange={setType} options={TYPES.map(([value, label]) => ({ value, label }))} />
-      </Card>
+      <LiveNow items={live} />
+
+      <div className={c.filterRow}>
+        <nav className={`${h.tabs} ${c.statusTabs}`} aria-label="Filter by status">
+          {statusPills.map((s) => (
+            <button key={s} type="button" className={h.tab} aria-pressed={status === s} onClick={() => setStatus(s)}>
+              {s}<small>{counts[s] ?? 0}</small>
+            </button>
+          ))}
+        </nav>
+        <div className={c.typeLinks} role="group" aria-label="Filter by type">
+          {TYPES.map(([value, label]) => (
+            <button key={value} type="button" aria-pressed={type === value} onClick={() => setType(value)}>{label}</button>
+          ))}
+        </div>
+        <div className={c.searchSlot}><SearchField label="Search campaigns" value={query} onChange={setQuery} /></div>
+      </div>
 
       {spotlightVisible && spotlight ? <CampaignSpotlight data={spotlight} now={now} /> : null}
 

@@ -7,7 +7,6 @@ import {
   Check,
   CheckCheck,
   ChevronRight,
-  CircleDot,
   Compass,
   FileCheck2,
   Globe2,
@@ -16,7 +15,6 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
-  Target,
   Users,
   Waypoints,
 } from "lucide-react";
@@ -47,6 +45,7 @@ const SourceDonut = dynamic(() => import("./AeoCharts").then((m) => m.SourceDonu
 import { ENGINE_COLORS } from "./engine-colors";
 import PromptResultsTable from "./PromptResultsTable";
 import s from "./aeo.module.css";
+import h from "@/components/campaigns/workspace/campaign-head.module.css";
 
 const dateLabel = (value: string) =>
   new Date(`${value}T00:00:00Z`).toLocaleDateString("en-US", {
@@ -215,177 +214,108 @@ export default function AeoReport({ data }: { data: AeoReportData }) {
   }
 
   return (
-    <div className={s.report}>
-      <div className={s.topline}>
-        <span>
-          <span className={s.liveDot} />
-          harmonymedspafl.com <span className={s.separator}>/</span> Sarasota,
-          Florida
-        </span>
-        <a href="https://harmonymedspafl.com" target="_blank" rel="noreferrer">
-          View website <ArrowUpRight size={14} />
-        </a>
-      </div>
-      <section className={s.hero} aria-labelledby="report-title">
-        <div className={s.heroCopy}>
-          <span className={s.eyebrow}>
-            <Sparkles size={15} /> Answer & generative engine optimization
-          </span>
-          <h1 id="report-title">
-            A new way to search.
-            <br />
-            <span>A stronger presence for Harmony.</span>
-          </h1>
-          <p>
-            Track how AI assistants discover your clinic, mention your
-            treatments, and connect people to Harmony.
-          </p>
-          <div className={s.heroFooter}>
-            <span className={s.successPill}>
-              <ShieldCheck size={14} /> Foundation complete
+    <div className={`${h.page} ${s.report}`}>
+      <header className={h.head}>
+        <div className="min-w-0">
+          <p className={h.eyebrow}>AI search · harmonymedspafl.com · Sarasota</p>
+          <h1 id="report-title" className={h.title}>
+            <span>AI search <em className={s.titleAccent}>presence</em></span>
+            <span className={h.state} data-running={latest ? "" : undefined}>
+              <i />
+              {!data.visibility.ok ? "Results unavailable" : latest ? `Checked ${dateLabel(latest)}` : "First check pending"}
             </span>
-            <span>Launched {dateLabel(FOUNDATION_LIVE_SINCE)}</span>
-          </div>
+          </h1>
+          <p className={h.lead}>
+            How ChatGPT, Perplexity, Gemini and Google AI talk about Harmony, and the people they send to the site.
+          </p>
         </div>
-        <div
-          className={s.network}
-          aria-label="Harmony's visibility is monitored across four AI search engines"
-        >
-          <svg
-            className={s.networkLines}
-            viewBox="0 0 380 235"
-            aria-hidden="true"
-          >
-            <ellipse cx="190" cy="118" rx="145" ry="86" />
-            <ellipse cx="190" cy="118" rx="97" ry="58" />
-            <path d="M190 118 L62 49 M190 118 L318 49 M190 118 L62 188 M190 118 L318 188" />
-          </svg>
-          <div className={s.networkCenter}>
-            <Globe2 size={25} />
-            <strong>Harmony</strong>
-            <span>AI search presence</span>
-          </div>
-          {ENGINES.map((e, i) => (
-            <div key={e} className={`${s.networkNode} ${s[`node${i}`]}`}>
-              <EngineMark engine={e} small />
-              <span>{engineLabel(e)}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <div className={s.toolbar}>
-        <div className={s.tabs} role="tablist" aria-label="Report sections">
-          {reportTabs.map((t, index) => (
-            <button
-              key={t}
-              role="tab"
-              id={`tab-${t}`}
-              aria-controls="report-panel"
-              aria-selected={tab === t}
-              tabIndex={tab === t ? 0 : -1}
-              onKeyDown={(event) => {
-                if (
-                  !["ArrowLeft", "ArrowRight", "Home", "End"].includes(
-                    event.key,
-                  )
-                )
-                  return;
-                event.preventDefault();
-                const next =
-                  event.key === "Home"
-                    ? 0
-                    : event.key === "End"
-                      ? reportTabs.length - 1
-                      : (index +
-                          (event.key === "ArrowRight" ? 1 : -1) +
-                          reportTabs.length) %
-                        reportTabs.length;
-                setTab(reportTabs[next]);
-                document.getElementById(`tab-${reportTabs[next]}`)?.focus();
-              }}
-              onClick={() => setTab(t)}
-              className={tab === t ? s.tabActive : ""}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
-        <div className={s.toolbarActions}>
-          <span className={s.lastCheck}>
-            <CircleDot size={13} />
-            {!data.visibility.ok
-              ? "Results unavailable"
-              : latest
-                ? `Checked ${dateLabel(latest)}`
-                : "First check pending"}
-          </span>
-          <button
-            className={s.export}
-            onClick={exportReport}
-            disabled={!rows.length}
-          >
-            <ArrowDownToLine size={14} /> Export results
+        <div className={h.headActions}>
+          <a className={h.ghost} href="https://harmonymedspafl.com" target="_blank" rel="noreferrer">
+            View website <ArrowUpRight size={14} aria-hidden="true" />
+          </a>
+          <button type="button" className={h.ghost} onClick={exportReport} disabled={!rows.length}>
+            <ArrowDownToLine size={14} aria-hidden="true" /> Export results
           </button>
         </div>
+      </header>
+
+      <div className={h.strip}>
+        {[
+          {
+            label: "AI mention rate",
+            value: visibilityValue,
+            detail: !data.visibility.ok
+              ? "Results unavailable"
+              : totalChecked
+                ? `${totalMentions} mentions in ${totalChecked} checks`
+                : "Shown after the first check",
+          },
+          {
+            label: "Source citations",
+            value: totalChecked ? String(totalCitations) : "—",
+            detail: totalChecked ? "Links to Harmony in AI answers" : "Links to Harmony in AI answers",
+          },
+          {
+            label: "AI-referred leads",
+            value: attribution ? String(attribution.byClass.AI) : "—",
+            detail: !attribution
+              ? "Lead attribution unavailable"
+              : attribution.captured
+                ? "From identifiable AI referrals"
+                : "None identified yet",
+          },
+          {
+            label: "Questions watched",
+            value: prompts ? String(prompts.active) : "—",
+            detail: `Across ${ENGINES.length} AI search engines`,
+          },
+          {
+            label: "Foundation",
+            value: `${percent}%`,
+            detail: `${done.length} of ${WORK_ITEMS.length} pieces live since ${dateLabel(FOUNDATION_LIVE_SINCE)}`,
+          },
+        ].map((m) => (
+          <div className={h.cell} key={m.label}>
+            <span className={h.kicker}>{m.label}</span>
+            <strong className={h.big}>{m.value}</strong>
+            <span className={h.sub}>{m.detail}</span>
+          </div>
+        ))}
       </div>
+
+      <nav className={h.tabs} role="tablist" aria-label="Report sections">
+        {reportTabs.map((t, index) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            id={`tab-${t}`}
+            aria-controls="report-panel"
+            aria-selected={tab === t}
+            tabIndex={tab === t ? 0 : -1}
+            className={h.tab}
+            onKeyDown={(event) => {
+              if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+              event.preventDefault();
+              const next =
+                event.key === "Home"
+                  ? 0
+                  : event.key === "End"
+                    ? reportTabs.length - 1
+                    : (index + (event.key === "ArrowRight" ? 1 : -1) + reportTabs.length) % reportTabs.length;
+              setTab(reportTabs[next]);
+              document.getElementById(`tab-${reportTabs[next]}`)?.focus();
+            }}
+            onClick={() => setTab(t)}
+          >
+            {t}
+          </button>
+        ))}
+      </nav>
 
       <div id="report-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {tab !== "Roadmap" && (
           <>
-            <div className={s.metrics}>
-              {[
-                {
-                  label: "AI mention rate",
-                  value: visibilityValue,
-                  detail: !data.visibility.ok
-                    ? "Visibility results unavailable"
-                    : totalChecked
-                      ? `${totalMentions} mentions in ${totalChecked} checks`
-                      : "Available after the first check",
-                  icon: MessageCircle,
-                  tone: "teal",
-                },
-                {
-                  label: "Source citations",
-                  value: totalChecked ? String(totalCitations) : "—",
-                  detail: totalChecked
-                    ? "Across each engine's latest check"
-                    : "Links to Harmony in AI answers",
-                  icon: Link2,
-                  tone: "blue",
-                },
-                {
-                  label: "AI-referred leads",
-                  value: attribution ? String(attribution.byClass.AI) : "—",
-                  detail: !attribution
-                    ? "Lead attribution unavailable"
-                    : attribution.captured
-                      ? "From identifiable AI referrals"
-                      : "No attributed AI enquiries yet",
-                  icon: Users,
-                  tone: "gold",
-                },
-                {
-                  label: "Questions monitored",
-                  value: prompts ? String(prompts.active) : "—",
-                  detail: `Across ${ENGINES.length} AI search engines`,
-                  icon: Target,
-                  tone: "purple",
-                },
-              ].map((m) => (
-                <article className={s.metric} key={m.label}>
-                  <div className={s.metricTop}>
-                    <span>{m.label}</span>
-                    <span className={`${s.metricIcon} ${s[m.tone]}`}>
-                      <m.icon size={18} />
-                    </span>
-                  </div>
-                  <strong>{m.value}</strong>
-                  <p>{m.detail}</p>
-                </article>
-              ))}
-            </div>
             <section className={s.section} aria-labelledby="visibility-heading">
               <SectionTitle
                 title="Your visibility, across AI search"
