@@ -1,18 +1,23 @@
+import type { CSSProperties } from "react";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import s from "@/components/reactivation/reactivation.module.css";
+import h from "@/components/campaigns/workspace/campaign-head.module.css";
 
+/** Same shape as the loaded page: back link, header, five-number strip, tabs, two panels. */
 export default function Loading() {
+  const bar = (width: number | string, height: number, extra?: CSSProperties) => <span className={s.skeleton} style={{ display: "block", width, height, ...extra }} />;
   return (
     <DashboardLayout title="Campaigns" titleInPage>
-      <div className={s.workspace} role="status" aria-live="polite">
+      <div className={h.page} role="status" aria-live="polite">
         <span className={s.srOnly}>Loading reactivation campaign</span>
-        <div className={s.campaignTop}><span className={s.skeleton} style={{ width: 120, height: 16 }} /><span className={s.skeleton} style={{ width: 210, height: 42 }} /></div>
-        <div className={s.campaignHero}>
-          <span className={s.skeleton} style={{ width: 34, height: 34, borderRadius: 11 }} />
-          <div className="grid flex-1 gap-3"><span className={s.skeleton} style={{ width: 170, height: 10 }} /><span className={s.skeleton} style={{ width: "min(360px,80%)", height: 28 }} /><span className={s.skeleton} style={{ width: "min(620px,95%)", height: 12 }} /></div>
+        {bar(90, 14, { marginBottom: 16 })}
+        <div className={h.head}>
+          <div className="grid gap-3" style={{ flex: 1 }}>{bar(220, 10)}{bar("min(460px,80%)", 36)}{bar("min(560px,95%)", 12)}</div>
+          <div className="flex gap-2">{bar(104, 40, { borderRadius: 12 })}{bar(146, 40, { borderRadius: 12 })}</div>
         </div>
-        <div className={s.kpis}>{[0, 1, 2, 3].map((i) => <div key={i} className={s.kpi}><span className={s.skeleton} style={{ width: 80, height: 10 }} /><span className={s.skeleton} style={{ width: 56, height: 28, margin: "14px 0 10px" }} /><span className={s.skeleton} style={{ width: 110, height: 10 }} /></div>)}</div>
-        <div className={s.campaignGrid}>{[0, 1].map((i) => <div key={i} className={s.panel}><div className={s.toolbar}><span className={s.skeleton} style={{ width: 150, height: 14 }} /></div><div className="grid gap-5 p-6">{[0, 1, 2].map((j) => <div key={j} className="flex items-center gap-4"><span className={s.skeleton} style={{ width: 34, height: 34, borderRadius: 11 }} /><div className="grid flex-1 gap-2"><span className={s.skeleton} style={{ width: "40%", height: 12 }} /><span className={s.skeleton} style={{ width: "25%", height: 10 }} /></div></div>)}</div></div>)}</div>
+        <div className={h.strip}>{[0, 1, 2, 3, 4].map((i) => <div key={i} className={`${h.cell} grid gap-3`}>{bar(70, 9)}{bar(80, 28)}{bar(110, 10)}</div>)}</div>
+        <div className={h.tabs} style={{ gap: 24, paddingBottom: 12 }}>{bar(70, 14)}{bar(100, 14)}{bar(110, 14)}</div>
+        <div className={`${s.campaignGrid} ${s.campaignBody}`}>{[0, 1].map((i) => <div key={i} className={s.panel}><div className={s.toolbar}>{bar(190, 20)}</div><div className="grid gap-5 px-7 pb-7">{[0, 1, 2].map((j) => <div key={j} className="flex items-center gap-4">{bar(38, 38, { borderRadius: "50%" })}<div className="grid flex-1 gap-2">{bar("40%", 12)}{bar("25%", 10)}</div></div>)}</div></div>)}</div>
       </div>
     </DashboardLayout>
   );

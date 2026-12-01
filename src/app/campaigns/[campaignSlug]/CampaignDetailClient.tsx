@@ -11,13 +11,10 @@ import {
   MessageSquare,
   MoreHorizontal,
   Plus,
-  Search,
-  Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
-import { CampaignStatusBadge } from "@/components/campaigns/CampaignBadges";
 import CampaignConversationTable, {
   groupConversations,
   type Conversation,
@@ -25,7 +22,6 @@ import CampaignConversationTable, {
 import { DestructiveConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Alert } from "@/components/ui/Alert";
 import { Toast } from "@/components/ui/Toast";
-import CompactJourneyProgress from "@/components/campaigns/CompactJourneyProgress";
 import DisconnectedEnrollmentCleanupModal, {
   type CleanupAction,
 } from "@/components/campaigns/DisconnectedEnrollmentCleanupModal";
@@ -40,7 +36,7 @@ import {
 } from "@/lib/campaigns/campaign-display";
 import type { CampaignSummary, NurtureEnrollment } from "@/lib/types/campaigns";
 import type { MessageLog } from "@/types/message-log";
-import StackedTable from "@/components/ui/StackedTable";
+import { LeadsToolbar, NurtureLeadRows, SpeedLeadRows } from "@/components/campaigns/CampaignLeadRows";
 import { CommunicationOverview } from "@/components/campaigns/workspace/CommunicationOverview";
 import ConversationDrawer from "@/components/campaigns/workspace/ConversationDrawer";
 import cd from "./campaign-detail.module.css";
@@ -65,7 +61,6 @@ export type CampaignDetailData = {
   leads: Array<NurtureEnrollment | SpeedLead>;
   messages: MessageLog[];
 };
-const MUTED = "var(--text-muted)";
 const REFERENCE_NOW = Date.now();
 
 export default function CampaignDetailClient({ slug, initial, initialError = "" }: { slug: string; initial: CampaignDetailData | null; initialError?: string }) {
@@ -321,6 +316,7 @@ export default function CampaignDetailClient({ slug, initial, initialError = "" 
     ).length;
   const enrollments = data.leads.filter((item): item is NurtureEnrollment => "airtableRecordId" in item);
   const repliedCount = data.leads.filter((item) => "replied" in item && item.replied).length;
+  const speedLeads = visible.filter((item): item is SpeedLead => !("airtableRecordId" in item));
   const stripCells: Array<{ label: string; value: string | number; sub: string; tone?: "ok" }> = nurture
     ? [
         { label: "Enrolled", value: c.totalLeads, sub: "all time" },
@@ -416,6 +412,8 @@ export default function CampaignDetailClient({ slug, initial, initialError = "" 
             </section>
           )}
 
+          {!nurture && <SpeedJourney leads={data.leads.filter((item): item is SpeedLead => !("airtableRecordId" in item))} booked={Number(c.metrics.bookedLeads ?? 0) || 0} />}
+
           <section aria-labelledby="people-title">
             <div className={cd.sectionHead}>
               <h2 id="people-title">People in this campaign</h2>
@@ -427,6 +425,8 @@ export default function CampaignDetailClient({ slug, initial, initialError = "" 
             </div>
             {visible.length === 0 ? (
               <p className={cd.empty}>Nobody is in this campaign yet.</p>
+            ) : !nurture ? (
+              <SpeedLeadRows items={speedLeads.slice(0, PEOPLE_PREVIEW)} />
             ) : (
               <div className={cd.people}>
                 <div className={cd.peopleHead} aria-hidden="true">
@@ -637,6 +637,59 @@ function PersonRow({ item, messages }: { item: NurtureEnrollment | SpeedLead; me
   );
 }
 
+const sentOk = (value: string) => /(sent|deliver)/i.test(value) && !/(reject|fail|bounce|invalid)/i.test(value);
+
+/** Speed-to-Lead: what happens to each new lead, and where leads come from. */
+function SpeedJourney({ leads, booked }: { leads: SpeedLead[]; booked: number }) {
+  const total = leads.length;
+  const stops = [
+    { key: "in", label: "Came in", count: total, icon: <Plus size={16} /> },
+    { key: "email", label: "Instant email", count: leads.filter((l) => sentOk(l.emailSentStatus)).length, icon: <Mail size={16} /> },
+    { key: "text", label: "Instant text", count: leads.filter((l) => sentOk(l.smsSentStatus)).length, icon: <MessageSquare size={16} /> },
+    { key: "replied", label: "Replied", count: leads.filter((l) => l.replied).length, icon: <ArrowUpRight size={16} /> },
+    { key: "booked", label: "Booked", count: booked, icon: <Check size={17} />, end: true },
+  ];
+  const sources = Object.entries(leads.reduce<Record<string, number>>((acc, l) => {
+    const key = l.source || "Unknown source"; acc[key] = (acc[key] ?? 0) + 1; return acc;
+  }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const top = Math.max(1, ...sources.map(([, n]) => n));
+  return (
+    <div className={cd.speedGrid}>
+      <section className={cd.journey} aria-labelledby="speed-journey-title">
+        <div className={cd.journeyHead}>
+          <h2 id="speed-journey-title">What happens to each new lead</h2>
+          <span>An email and a text go out the moment a website form comes in.</span>
+        </div>
+        <ol className={cd.rail} data-stops="5">
+          {stops.map((stop) => (
+            <li key={stop.key} className={cd.stop} data-has={stop.count > 0 || undefined} data-end={stop.end || undefined}>
+              <span className={cd.node} aria-hidden="true">{stop.icon}</span>
+              <b>{stop.count}</b>
+              <small>{stop.label}</small>
+              {stop.key !== "in" && total ? <em className={cd.stopPct}>{Math.round((stop.count / total) * 100)}%</em> : null}
+            </li>
+          ))}
+        </ol>
+      </section>
+      <section className={cd.journey} aria-labelledby="speed-sources-title">
+        <div className={cd.journeyHead}>
+          <h2 id="speed-sources-title">Where leads came from</h2>
+        </div>
+        {sources.length ? (
+          <ul className={cd.sources}>
+            {sources.map(([source, n]) => (
+              <li key={source}>
+                <span>{source}</span><b>{n}</b>
+                <i aria-hidden="true"><em style={{ width: `${(n / top) * 100}%` }} /></i>
+              </li>
+            ))}
+          </ul>
+        ) : <p className={cd.empty}>No leads yet.</p>}
+      </section>
+    </div>
+  );
+}
+
 function CampaignLeadsPanel(props: {
   allItems: Array<NurtureEnrollment | SpeedLead>;
   visible: Array<NurtureEnrollment | SpeedLead>;
@@ -676,7 +729,15 @@ function CampaignLeadsPanel(props: {
     needsAttention = valid.filter(
       (item) => campaignDeliveryFor(props.messages, item.linkedLeadId).failed > 0,
     ).length;
-  if (!props.nurture) return <LeadTable items={props.visible} />;
+  if (!props.nurture) {
+    const speed = props.visible.filter((item): item is SpeedLead => !("airtableRecordId" in item));
+    return (
+      <div className="space-y-4">
+        <LeadsToolbar nurture={false} query={props.query} onQuery={props.onQuery} />
+        {speed.length ? <SpeedLeadRows items={speed} /> : <p className={cd.empty}>{props.query ? "No leads match this search." : "No leads have come through yet."}</p>}
+      </div>
+    );
+  }
   const visibleValid = props.visible.filter(
     (item): item is NurtureEnrollment =>
       "airtableRecordId" in item && Boolean(item.lead),
@@ -733,71 +794,17 @@ function CampaignLeadsPanel(props: {
           onOpen={props.onOpenCleanup}
         />
       )}
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <label className="relative flex-1">
-          <Search className="absolute left-3 top-3" size={15} color={MUTED} />
-          <input
-            value={props.query}
-            onChange={(event) => props.onQuery(event.target.value)}
-            placeholder="Search name, email, or phone"
-            className="h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-transparent pl-9 pr-3 text-[var(--text-primary)]"
-          />
-        </label>
-        <select
-          aria-label="Enrollment status"
-          value={props.status}
-          onChange={(event) => props.onStatus(event.target.value)}
-          className="h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[var(--text-primary)] sm:w-auto"
-        >
-          <option value="All">All Statuses</option>
-          {["Active", "Stopped", "Completed"].map((value) => (
-            <option key={value}>{value}</option>
-          ))}
-        </select>
-        <select
-          aria-label="Current step"
-          value={props.step}
-          onChange={(event) => props.onStep(event.target.value)}
-          className="h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[var(--text-primary)] sm:w-auto"
-        >
-          <option value="All">All Steps</option>
-          {[
-            "Day 1 SMS",
-            "Day 3 Email",
-            "Day 5 SMS",
-            "Day 8 Email",
-            "Day 12 SMS",
-          ].map((value) => (
-            <option key={value}>{value}</option>
-          ))}
-        </select>
-        {props.canAdd && <button onClick={props.onAdd} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-sm font-bold text-[var(--primary-foreground)]"><Plus size={16} />Add Leads</button>}
-      </div>
+      <LeadsToolbar nurture query={props.query} onQuery={props.onQuery} status={props.status} onStatus={props.onStatus} step={props.step} onStep={props.onStep} canAdd={props.canAdd} onAdd={props.onAdd} />
       {valid.length === 0 && disconnected.length === 0 ? (
         <EmptyLeads onAdd={props.canAdd ? props.onAdd : undefined} />
       ) : visibleValid.length === 0 ? (
-        <div className="rounded-xl border border-[var(--border-subtle)] p-10 text-center">
-          <h3 className="font-serif text-xl text-[var(--text-primary)]">
-            {disconnected.length && valid.length === 0
-              ? "Enrollment records need attention"
-              : "No Leads match these filters"}
-          </h3>
-          <p className="mt-2 text-sm text-[var(--text-muted)]">
-            {disconnected.length && valid.length === 0
-              ? "Enrollment records exist, but they are not linked to available Leads."
-              : "Clear filters to return to the full campaign list."}
-          </p>
-          {valid.length > 0 && (
-            <button
-              onClick={props.onClear}
-              className="mt-4 text-sm font-bold text-[var(--brand-primary)]"
-            >
-              Clear filters
-            </button>
-          )}
+        <div className={cd.emptyBlock}>
+          <h3>{disconnected.length && valid.length === 0 ? "Enrollment records need attention" : "No leads match these filters"}</h3>
+          <p>{disconnected.length && valid.length === 0 ? "Enrollment records exist, but they are not linked to available Leads." : "Clear the filters to see everyone in this campaign."}</p>
+          {valid.length > 0 && <button type="button" className={cd.textButton} onClick={props.onClear}>Clear filters</button>}
         </div>
       ) : (
-        <NurtureOperationalTable
+        <NurtureLeadRows
           items={visibleValid}
           messages={props.messages}
           stopping={props.stopping}
@@ -931,475 +938,12 @@ function DisconnectedEnrollmentRows({
   );
 }
 
-function NurtureOperationalTable({
-  items,
-  messages,
-  stopping,
-  removing,
-  canRemove,
-  onStop,
-  onRemove,
-}: {
-  items: NurtureEnrollment[];
-  messages: MessageLog[];
-  stopping: boolean;
-  removing: boolean;
-  canRemove: boolean;
-  onStop: (item: NurtureEnrollment) => void;
-  onRemove: (item: NurtureEnrollment) => void;
-}) {
-  const router = useRouter(),
-    [menu, setMenu] = useState<string | null>(null);
-  function open(item: NurtureEnrollment) {
-    if (item.lead) router.push(`/leads?lead=${item.lead.id}`);
-  }
-  function requestStop(item: NurtureEnrollment) {
-    setMenu(null);
-    onStop(item);
-  }
-  function requestRemove(item: NurtureEnrollment) {
-    setMenu(null);
-    onRemove(item);
-  }
-  return (
-    <>
-      <div className="grid gap-3 md:hidden">
-        {items.map((item) => {
-          const health = campaignDeliveryFor(messages, item.linkedLeadId);
-          const last = health.lastActivity || item.lastSentAt || item.createdAt;
-          return (
-            <article
-              key={item.airtableRecordId}
-              onClick={() => open(item)}
-              className="relative rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-4"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-[var(--text-primary)]">
-                    {item.lead!.name}
-                  </p>
-                  <p className="mt-1 break-anywhere text-xs text-[var(--text-muted)]">
-                    {item.lead!.email || item.lead!.phone}
-                  </p>
-                </div>
-                <div onClick={(event) => event.stopPropagation()}>
-                  <button
-                    type="button"
-                    aria-label={`Actions for ${item.lead!.name}`}
-                    onClick={() =>
-                      setMenu(
-                        menu === item.airtableRecordId
-                          ? null
-                          : item.airtableRecordId,
-                      )
-                    }
-                    className="grid size-10 place-items-center rounded-xl border border-[var(--border-subtle)] text-[var(--text-muted)]"
-                  >
-                    <MoreHorizontal size={18} />
-                  </button>
-                  {menu === item.airtableRecordId && (
-                    <div className="absolute right-4 top-14 z-20 w-48 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-1 shadow-xl">
-                      <button
-                        onClick={() => open(item)}
-                        className="min-h-11 w-full rounded-lg px-3 text-left text-xs text-[var(--text-primary)]"
-                      >
-                        View Lead
-                      </button>
-                      <button
-                        onClick={() =>
-                          router.push(
-                            `/campaigns/14-day-nurture?tab=conversations&lead=${item.lead!.id}`,
-                          )
-                        }
-                        className="min-h-11 w-full rounded-lg px-3 text-left text-xs text-[var(--text-primary)]"
-                      >
-                        Open Conversation
-                      </button>
-                      {item.status === "Active" && (
-                        <button
-                          disabled={stopping}
-                          onClick={() => requestStop(item)}
-                          className="min-h-11 w-full rounded-lg px-3 text-left text-xs text-[var(--danger-text)]"
-                        >
-                          Stop Nurture
-                        </button>
-                      )}
-                      {canRemove && (
-                        <button
-                          disabled={removing}
-                          onClick={() => requestRemove(item)}
-                          className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs text-[var(--danger-text)]"
-                        >
-                          <Trash2 size={14} /> Remove from Campaign
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <CampaignStatusBadge status={item.status} />
-                {item.lead!.replied && (
-                  <span className="rounded-full bg-[var(--success-bg)] px-2 py-1 text-[10px] text-[var(--success-text)]">
-                    Replied
-                  </span>
-                )}
-              </div>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <div className="rounded-xl bg-[var(--surface-2)] p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                    Journey progress
-                  </p>
-                  <div className="mt-2">
-                    <CompactJourneyProgress
-                      currentStep={item.currentStep}
-                      status={item.status}
-                      sentSteps={sentStepsForLead(messages, item.linkedLeadId)}
-                    />
-                  </div>
-                </div>
-                <div className="rounded-xl bg-[var(--surface-2)] p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                    Next touch
-                  </p>
-                  <div className="mt-2 text-xs">
-                    <NextTouch item={item} />
-                  </div>
-                </div>
-                <div className="rounded-xl bg-[var(--surface-2)] p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                    Delivery health
-                  </p>
-                  <p
-                    className="mt-2 text-xs font-bold"
-                    style={{ color: health.color }}
-                  >
-                    {health.label}
-                  </p>
-                  <p className="mt-1 text-[10px] text-[var(--text-muted)]">
-                    {health.sent} sent
-                    {health.failed ? ` · ${health.failed} failed` : ""}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-[var(--surface-2)] p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                    Last activity
-                  </p>
-                  <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                    {relative(last)}
-                  </p>
-                  <p className="mt-1 text-[10px] text-[var(--text-muted)]">
-                    {formatCampaignDate(last)}
-                  </p>
-                </div>
-              </div>
-            </article>
-          );
-        })}
-      </div>
-      <StackedTable stackBelow={900} className="hidden md:block">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
-            <tr>
-              {[
-                "Lead",
-                "Journey Progress",
-                "Next Touch",
-                "Delivery Health",
-                "Campaign Status",
-                "Last Activity",
-                "Actions",
-              ].map((label) => (
-                <th key={label} className="p-3 uppercase tracking-wider">
-                  {label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => {
-              const health = campaignDeliveryFor(messages, item.linkedLeadId),
-                last = health.lastActivity || item.lastSentAt || item.createdAt;
-              return (
-                <tr
-                  key={item.airtableRecordId}
-                  tabIndex={0}
-                  onClick={() => open(item)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") open(item);
-                  }}
-                  className="cursor-pointer border-t border-[var(--border-subtle)] transition-colors hover:bg-[color-mix(in_srgb,var(--brand-primary-soft)_35%,transparent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--brand-primary)]"
-                >
-                  <td className="p-3">
-                    <p className="font-bold text-[var(--text-primary)]">{item.lead!.name}</p>
-                    <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                      {item.lead!.email || item.lead!.phone}
-                    </p>
-                    <div className="mt-2 flex gap-1">
-                      <CampaignStatusBadge status={item.lead!.status} />
-                      {item.lead!.replied && (
-                        <span className="rounded-full bg-[var(--success-bg)] px-2 py-1 text-[10px] text-[var(--success-text)]">
-                          Replied
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="p-3">
-                    <CompactJourneyProgress
-                      currentStep={item.currentStep}
-                      status={item.status}
-                      sentSteps={sentStepsForLead(messages, item.linkedLeadId)}
-                    />
-                  </td>
-                  <td className="p-3">
-                    <NextTouch item={item} />
-                  </td>
-                  <td className="p-3">
-                    <p className="font-bold" style={{ color: health.color }}>
-                      {health.label}
-                    </p>
-                    <p className="mt-1 text-[10px] text-[var(--text-muted)]">
-                      {health.sent} sent
-                      {health.failed ? ` · ${health.failed} failed` : ""}
-                      {health.lastChannel ? ` · ${health.lastChannel}` : ""}
-                    </p>
-                  </td>
-                  <td className="p-3">
-                    <CampaignStatusBadge status={item.status} />
-                    {item.status === "Stopped" && (
-                      <p className="mt-1 text-[10px] text-[var(--text-muted)]">
-                        {item.stopReason || "Reason unavailable"}
-                      </p>
-                    )}
-                  </td>
-                  <td className="p-3 text-[var(--text-secondary)]">
-                    <span title={formatCampaignDate(last)}>
-                      {relative(last)}
-                    </span>
-                    <p className="mt-1 text-[10px] text-[var(--text-muted)]">
-                      {formatCampaignDate(last)}
-                    </p>
-                  </td>
-                  <td
-                    className="relative p-3"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <button
-                      aria-label={`Actions for ${item.lead!.name}`}
-                      onClick={() =>
-                        setMenu(
-                          menu === item.airtableRecordId
-                            ? null
-                            : item.airtableRecordId,
-                        )
-                      }
-                      className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--surface-hover)]"
-                    >
-                      <MoreHorizontal size={17} />
-                    </button>
-                    {menu === item.airtableRecordId && (
-                      <div className="absolute right-3 top-11 z-20 w-44 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-1 shadow-xl">
-                        <button
-                          onClick={() => open(item)}
-                          className="block w-full rounded-lg px-3 py-2 text-left text-xs text-[var(--text-primary)]"
-                        >
-                          View Lead
-                        </button>
-                        <button
-                          onClick={() =>
-                            router.push(
-                              `/campaigns/14-day-nurture?tab=conversations&lead=${item.lead!.id}`,
-                            )
-                          }
-                          className="block w-full rounded-lg px-3 py-2 text-left text-xs text-[var(--text-primary)]"
-                        >
-                          Open Conversation
-                        </button>
-                        {item.status === "Active" && (
-                          <button
-                            disabled={stopping}
-                            onClick={() => requestStop(item)}
-                            className="block w-full rounded-lg px-3 py-2 text-left text-xs text-[var(--danger-text)]"
-                          >
-                            Stop Nurture
-                          </button>
-                        )}
-                        {canRemove && (
-                          <button
-                            disabled={removing}
-                            onClick={() => requestRemove(item)}
-                            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-[var(--danger-text)]"
-                          >
-                            <Trash2 size={14} /> Remove from Campaign
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </StackedTable>
-    </>
-  );
-}
-function NextTouch({ item }: { item: NurtureEnrollment }) {
-  if (item.status === "Completed")
-    return <p className="font-bold text-[var(--success-text)]">Completed</p>;
-  if (item.status === "Stopped")
-    return <p className="text-[var(--text-muted)]">No future messages</p>;
-  return (
-    <div>
-      <p className="font-bold text-[var(--text-primary)]">{displayedNextTouch(item.currentStep)}</p>
-      <p
-        className={`mt-1 text-[10px] ${item.nextSendAt && Date.parse(item.nextSendAt) < REFERENCE_NOW ? "text-[var(--warning-text)]" : "text-[var(--text-muted)]"}`}
-      >
-        {relative(item.nextSendAt)}
-      </p>
-      <p className="mt-1 text-[var(--text-secondary)]">
-        {formatCampaignDate(item.nextSendAt)}
-      </p>
-    </div>
-  );
-}
-function relative(value: string | null | undefined) {
-  if (!value) return "No activity";
-  const diff = Date.parse(value) - REFERENCE_NOW,
-    abs = Math.abs(diff),
-    hours = Math.round(abs / 3600000),
-    days = Math.round(abs / 86400000);
-  if (abs < 3600000)
-    return diff < 0
-      ? `Overdue by ${Math.max(1, Math.round(abs / 60000))} min`
-      : `In ${Math.max(1, Math.round(abs / 60000))} min`;
-  const amount =
-    abs >= 86400000
-      ? `${Math.max(1, days)} day${days === 1 ? "" : "s"}`
-      : `${Math.max(1, hours)} hour${hours === 1 ? "" : "s"}`;
-  return diff < 0 ? `Overdue by ${amount}` : `In ${amount}`;
-}
 function EmptyLeads({ onAdd }: { onAdd?: () => void }) {
   return (
-    <div className="rounded-xl border border-[var(--border-subtle)] p-12 text-center">
-      <h3 className="font-serif text-xl text-[var(--text-primary)]">
-        No Leads in this campaign yet
-      </h3>
-      <p className="mt-2 text-sm text-[var(--text-muted)]">
-        Add eligible Leads to begin the 14-Day Nurture sequence.
-      </p>
-      {onAdd && <button
-        onClick={onAdd}
-        className="mt-5 rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-sm font-bold text-[var(--primary-foreground)]"
-      >
-        Add Leads
-      </button>}
+    <div className={cd.emptyBlock}>
+      <h3>No leads in this campaign yet</h3>
+      <p>Add eligible leads to start the 14-Day Nurture messages.</p>
+      {onAdd && <button type="button" className={cd.primary} onClick={onAdd}><Plus size={15} aria-hidden="true" /> Add leads</button>}
     </div>
-  );
-}
-function LeadTable({ items }: { items: Array<NurtureEnrollment | SpeedLead> }) {
-  const speedLeads = items.filter(
-    (item): item is SpeedLead => !("airtableRecordId" in item),
-  );
-  return (
-    <>
-      <div className="grid gap-3 md:hidden">
-        {speedLeads.map((item) => (
-          <article
-            key={item.id}
-            className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-4"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-[var(--text-primary)]">
-                  {item.name}
-                </p>
-                <p className="mt-1 break-anywhere text-xs text-[var(--text-muted)]">
-                  {item.email || item.phone}
-                </p>
-              </div>
-              <CampaignStatusBadge status={item.status} />
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              {[
-                ["Source", item.source || "—"],
-                ["Email", item.emailSentStatus || "—"],
-                ["SMS", item.smsSentStatus || "—"],
-                ["Replied", item.replied ? "Yes" : "No"],
-                ["Created", formatCampaignDate(item.createdAt)],
-                ["Last contacted", formatCampaignDate(item.lastContactedAt)],
-              ].map(([label, value]) => (
-                <div
-                  key={label}
-                  className="min-w-0 rounded-xl bg-[var(--surface-2)] p-3"
-                >
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                    {label}
-                  </p>
-                  <p className="mt-1 break-anywhere text-xs text-[var(--text-primary)]">
-                    {value}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </article>
-        ))}
-      </div>
-      <StackedTable stackBelow={900} className="hidden md:block">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
-            <tr>
-              {[
-                "Lead",
-                "Contact",
-                "Lead Status",
-                "Source",
-                "Email Status",
-                "SMS Status",
-                "Replied",
-                "Created",
-                "Last Contacted",
-              ].map((label) => (
-                <th className="p-3" key={label}>
-                  {label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) =>
-              "airtableRecordId" in item ? null : (
-                <tr key={item.id} className="border-t border-[var(--border-subtle)]">
-                  <td className="p-3 font-bold text-[var(--text-primary)]">{item.name}</td>
-                  <td className="p-3 text-[var(--text-secondary)]">
-                    {item.email || item.phone}
-                  </td>
-                  <td className="p-3">
-                    <CampaignStatusBadge status={item.status} />
-                  </td>
-                  <td className="p-3 text-[var(--text-secondary)]">{item.source}</td>
-                  <td className="p-3 text-[var(--text-secondary)]">
-                    {item.emailSentStatus || "—"}
-                  </td>
-                  <td className="p-3 text-[var(--text-secondary)]">
-                    {item.smsSentStatus || "—"}
-                  </td>
-                  <td className="p-3 text-[var(--text-secondary)]">
-                    {item.replied ? "Yes" : "No"}
-                  </td>
-                  <td className="p-3 text-[var(--text-secondary)]">
-                    {formatCampaignDate(item.createdAt)}
-                  </td>
-                  <td className="p-3 text-[var(--text-secondary)]">
-                    {formatCampaignDate(item.lastContactedAt)}
-                  </td>
-                </tr>
-              ),
-            )}
-          </tbody>
-        </table>
-      </StackedTable>
-    </>
   );
 }

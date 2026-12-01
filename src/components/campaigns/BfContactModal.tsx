@@ -53,8 +53,8 @@ export default function BfContactModal({ contact, onClose, nowMs, onOptOut }: {
           <div className="flex min-w-0 items-center gap-3.5">
             <Avatar name={c.name} />
             <div className="min-w-0">
-              <p className={s.eyebrow}>Black Friday contact</p>
-              <h2 id="bf-contact-title" className="mt-1 truncate text-xl font-bold text-[var(--text-primary)]">{c.name}</h2>
+              <p className={s.sectionLabel}>Black Friday contact</p>
+              <h2 id="bf-contact-title" className={s.modalTitle}>{c.name}</h2>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <Tag tone={member ? "gold" : "muted"}>{member ? "Member" : "Existing patient"}</Tag>
                 {c.unsubscribed ? <Tag tone="danger">Unsubscribed</Tag> : null}
