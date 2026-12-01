@@ -25,6 +25,8 @@ import dynamic from "next/dynamic";
 const WebsiteLiveActivityChart = dynamic(() => import("@/app/website-analytics/WebsiteAnalyticsCharts").then((m) => m.WebsiteLiveActivityChart), { ssr: false });
 const WebsiteRealtimeDeviceChart = dynamic(() => import("@/app/website-analytics/WebsiteAnalyticsCharts").then((m) => m.WebsiteRealtimeDeviceChart), { ssr: false });
 import { DASHBOARD_REFRESH_EVENT } from "@/lib/dashboard-refresh";
+import { getCachedData, setCachedData } from "@/lib/dashboard-data-cache";
+import { websiteAnalyticsCacheKey, websiteAnalyticsUrl } from "@/lib/google/website-analytics-url";
 import DateRangeFilter from "@/components/ui/DateRangeFilter";
 import { dateRangeParams, formatRangeLabel } from "@/lib/date-range";
 import { ANALYTICS_DATE_PRESETS, ANALYTICS_MAX_DAYS, defaultAnalyticsRange, resolveAnalyticsRange } from "@/lib/google/analytics-range";
@@ -478,21 +480,23 @@ export default function WebsiteAnalyticsClient() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<AnalyticsError | null>(null);
 
+  /** quiet: keep what's on screen and refresh behind it. force: skip every cache (Refresh button). */
   const load = useCallback(
-    async (force = false) => {
-      if (force) {
+    async (mode: "open" | "quiet" | "force" = "open") => {
+      const cacheKey = websiteAnalyticsCacheKey(rangeFrom, rangeTo);
+      const remembered = mode === "open" ? getCachedData<WebsiteAnalyticsSnapshot>(cacheKey) : null;
+      if (mode === "force") {
         setRefreshing(true);
-      } else {
-        setLoading(true);
-        setSnapshot(null);
+      } else if (mode === "open") {
+        // A recent copy from this browser session paints at once; no skeleton.
+        setSnapshot(remembered);
+        setLoading(!remembered);
       }
       setError(null);
       try {
-        const params = new URLSearchParams({ from: rangeFrom, to: rangeTo, range: "custom" });
-        if (hostname) params.set("hostname", hostname);
-        if (force) params.set("refresh", "1");
-        const data = await getAnalytics(`/api/google-analytics/overview?${params.toString()}`);
+        const data = await getAnalytics(websiteAnalyticsUrl(rangeFrom, rangeTo, { hostname, refresh: mode === "force" }));
         setSnapshot(data);
+        setCachedData(cacheKey, data);
       } catch (caught) {
         const typed = caught as Error & { code?: string; missing?: string[] };
         setError({
@@ -508,11 +512,13 @@ export default function WebsiteAnalyticsClient() {
     [rangeFrom, rangeTo, hostname],
   );
 
-  useEffect(() => void load(), [load]);
+  useEffect(() => void load("open"), [load]);
   useEffect(() => {
-    const refresh = () => void load(true);
+    const refresh = () => void load("force");
+    // The minute tick reads the shared server copy; it no longer forces a full GA4 reload.
+    const tick = () => { if (document.visibilityState === "visible") void load("quiet"); };
     window.addEventListener(DASHBOARD_REFRESH_EVENT, refresh);
-    const interval = window.setInterval(refresh, 60_000);
+    const interval = window.setInterval(tick, 60_000);
     return () => {
       window.removeEventListener(DASHBOARD_REFRESH_EVENT, refresh);
       window.clearInterval(interval);
@@ -575,7 +581,7 @@ export default function WebsiteAnalyticsClient() {
               maxDays={ANALYTICS_MAX_DAYS}
               label="Website Analytics date range"
             />
-            <button type="button" className={w.ghost} onClick={() => void load(true)} disabled={refreshing || loading}>
+            <button type="button" className={w.ghost} onClick={() => void load("force")} disabled={refreshing || loading}>
               {refreshing ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
               Refresh
             </button>
@@ -593,7 +599,7 @@ export default function WebsiteAnalyticsClient() {
           <div>
             <h2>Website Analytics could not load</h2>
             <p>{error.message}</p>
-            <button type="button" className={w.ghost} onClick={() => void load()}>Try again</button>
+            <button type="button" className={w.ghost} onClick={() => void load("open")}>Try again</button>
           </div>
         </section>
       ) : loading && !snapshot ? (

@@ -1,6 +1,8 @@
 "use client";
 
 
+import { defaultAnalyticsRange } from "@/lib/google/analytics-range";
+import { websiteAnalyticsCacheKey, websiteAnalyticsUrl } from "@/lib/google/website-analytics-url";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { forwardRef, useMemo, type CSSProperties } from "react";
 import Link from "next/link";
@@ -109,6 +111,15 @@ const Sidebar = forwardRef<HTMLElement, SidebarProps>(function Sidebar(
         DATA_CACHE_KEYS.messageLogs,
         "/api/airtable/message-logs?channel=All&status=All&dateRange=all&search=",
       );
+    if (href === "/website-analytics") {
+      const range = defaultAnalyticsRange();
+      if (range.ok) {
+        void preloadDashboardData(
+          websiteAnalyticsCacheKey(range.range.from, range.range.to),
+          websiteAnalyticsUrl(range.range.from, range.range.to),
+        );
+      }
+    }
     if (href === "/settings" && role === "admin")
       void preloadDashboardData(DATA_CACHE_KEYS.staff, "/api/auth/users");
   }

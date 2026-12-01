@@ -13,9 +13,11 @@ import {
 import { dateRanges } from "@/lib/google/analytics-range";
 import { dayCount } from "@/lib/date-range";
 import type { WebsiteAnalyticsSnapshot } from "@/lib/google/analytics-types";
+import { bustCache, withCache } from "@/lib/server-cache";
 
 const ANALYTICS_SCOPE = "https://www.googleapis.com/auth/analytics.readonly";
-const CACHE_TTL_MS = 2 * 60 * 1000;
+/** Fresh for a minute; an older copy (up to 30 min) is served at once while GA4 refreshes in the background. */
+const CACHE_TTL_SECONDS = 60;
 const HARMONY_GA4_PROPERTY_ID = "433407977";
 
 type ReportRequest = analyticsdata_v1beta.Schema$RunReportRequest;
@@ -31,11 +33,18 @@ export class GoogleAnalyticsConfigurationError extends Error {
   }
 }
 
-const cache = new Map<
-  string,
-  { expiresAt: number; data: WebsiteAnalyticsSnapshot }
->();
-const requests = new Map<string, Promise<WebsiteAnalyticsSnapshot>>();
+// One authenticated GA4 client per server instance, so its access token is reused instead of signing in on every load.
+let analyticsClient: { key: string; client: analyticsdata_v1beta.Analyticsdata } | null = null;
+function analyticsDataClient(clientEmail: string, privateKey: string) {
+  const key = clientEmail + ":" + privateKey.length;
+  if (analyticsClient?.key === key) return analyticsClient.client;
+  const auth = new google.auth.GoogleAuth({
+    credentials: { client_email: clientEmail, private_key: privateKey },
+    scopes: [ANALYTICS_SCOPE],
+  });
+  analyticsClient = { key, client: google.analyticsdata({ version: "v1beta", auth }) };
+  return analyticsClient.client;
+}
 
 function analyticsConfiguration() {
   const propertyId = HARMONY_GA4_PROPERTY_ID;
@@ -325,11 +334,7 @@ async function loadWebsiteAnalytics(
   hostname: string | null,
 ): Promise<WebsiteAnalyticsSnapshot> {
   const { propertyId, clientEmail, privateKey } = analyticsConfiguration();
-  const auth = new google.auth.GoogleAuth({
-    credentials: { client_email: clientEmail, private_key: privateKey },
-    scopes: [ANALYTICS_SCOPE],
-  });
-  const analytics = google.analyticsdata({ version: "v1beta", auth });
+  const analytics = analyticsDataClient(clientEmail, privateKey);
   const { first, second, third, ranges } = reportRequestsFor(range, hostname);
 
   const [firstBatch, secondBatch, thirdBatch, realtimeUsers, realtimeEvents, realtimePages, realtimeTrend, realtimeDevices, realtimeLocations] =
@@ -454,23 +459,10 @@ export async function fetchWebsiteAnalytics(
   hostname: string | null,
   force = false,
 ) {
-  const key = `${range.from}:${range.to}:${hostname ?? "all"}`;
-  if (force) cache.delete(key);
-  const cached = cache.get(key);
-  if (!force && cached && cached.expiresAt > Date.now()) return cached.data;
-  const pending = requests.get(key);
-  if (!force && pending) return pending;
-
-  const request = loadWebsiteAnalytics(range, hostname).then((data) => {
-    cache.set(key, { data, expiresAt: Date.now() + CACHE_TTL_MS });
-    return data;
-  });
-  requests.set(key, request);
-  try {
-    return await request;
-  } finally {
-    if (requests.get(key) === request) requests.delete(key);
-  }
+  const key = `ga4:${range.from}:${range.to}:${hostname ?? "all"}`;
+  if (force) bustCache(key);
+  // Shared by everyone on this instance: concurrent viewers wait on one GA4 load, repeats are instant.
+  return withCache(key, CACHE_TTL_SECONDS, () => loadWebsiteAnalytics(range, hostname));
 }
 
 export function websiteAnalyticsErrorMessage(error: unknown) {
