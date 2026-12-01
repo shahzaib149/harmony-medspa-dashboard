@@ -93,6 +93,30 @@ export function countsAsRealLead(lead: ClassifiedFields) {
   return REAL_LEAD_TYPES.includes(lead.leadType as LeadType);
 }
 
+export type LeadKind = "real" | "review" | "marketer" | "patient" | "gift" | "job" | "spam";
+
+const MARKETER_TAGS = ["Solicitor", "Vendor", "SEO/Marketing Pitch"];
+
+/**
+ * One plain answer for the list: is this a patient prospect, or something else?
+ * Marketers are solicitors plus anything the AI tagged as a vendor or marketing pitch.
+ * Unclassified submissions count as real (same rule as countsAsRealLead).
+ */
+export function leadKind(lead: { leadType: string; aiTags?: readonly string[] }): { kind: LeadKind; label: string } {
+  const tags = lead.aiTags ?? [];
+  switch (lead.leadType) {
+    case GIFT_CARD_LEAD_TYPE: return { kind: "gift", label: "Gift card" };
+    case "Solicitor": return { kind: "marketer", label: "Marketer" };
+    case "Existing Patient": return { kind: "patient", label: "Existing patient" };
+    case "Appointment Change": return { kind: "patient", label: "Appointment change" };
+    case "Job Seeker": return { kind: "job", label: "Job seeker" };
+    case "Spam": return { kind: "spam", label: "Spam" };
+    case "Unclear": return { kind: "review", label: "Needs review" };
+  }
+  if (tags.some((tag) => MARKETER_TAGS.includes(tag)) && lead.leadType !== "Real Lead") return { kind: "marketer", label: "Marketer" };
+  return { kind: "real", label: "Real lead" };
+}
+
 /** Junk or non-prospect submissions. Gift card requests are neither real leads nor this. */
 export function isNotALead(lead: ClassifiedFields) {
   return !countsAsRealLead(lead) && lead.leadType !== GIFT_CARD_LEAD_TYPE;

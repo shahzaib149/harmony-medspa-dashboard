@@ -48,8 +48,7 @@ import {
   isLeadType,
   NOT_A_LEAD_TYPES,
   sendsAutoReply,
-  type LeadType
-} from "@/lib/leads/classification";
+  type LeadType, leadKind, type LeadKind } from "@/lib/leads/classification";
 
 
 export const GOLD = "var(--brand-primary)";
@@ -337,6 +336,32 @@ export function LeadTypeBadge({ leadType }: { leadType: string }) {
       aria-label={`Lead type: ${leadType}`}
     >
       {leadType}
+    </span>
+  );
+}
+
+const KIND_STYLE: Record<LeadKind, { color: string; bg: string }> = {
+  real: { color: "var(--success-text)", bg: "var(--success-bg)" },
+  review: { color: "var(--warning-text)", bg: "var(--warning-bg)" },
+  marketer: { color: "var(--danger-text)", bg: "var(--danger-bg)" },
+  patient: { color: "var(--info-text, var(--text-secondary))", bg: "var(--info-bg, var(--surface-2))" },
+  gift: { color: "var(--brand-primary-strong)", bg: "var(--brand-primary-soft)" },
+  job: { color: "var(--text-secondary)", bg: "var(--surface-2)" },
+  spam: { color: "var(--text-muted)", bg: "var(--surface-2)" },
+};
+
+/** "Real lead" / "Marketer" / … in words, so staff never have to decode a colour. */
+export function LeadKindTag({ lead }: { lead: Pick<Lead, "leadType" | "aiTags"> }) {
+  const { kind, label } = leadKind(lead);
+  const style = KIND_STYLE[kind];
+  return (
+    <span
+      data-kind={kind}
+      className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-px text-[10.5px] font-bold leading-4"
+      style={{ color: style.color, backgroundColor: style.bg }}
+    >
+      <span aria-hidden="true" className="size-1.5 rounded-full" style={{ backgroundColor: "currentColor" }} />
+      {label}
     </span>
   );
 }

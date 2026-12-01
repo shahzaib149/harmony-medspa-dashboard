@@ -63,8 +63,7 @@ import {
   isAiTag,
   LEAD_TYPES,
   NOT_A_LEAD_FILTER,
-  type LeadType
-} from "@/lib/leads/classification";
+  type LeadType, leadKind } from "@/lib/leads/classification";
 
 const AddLeadsToCampaignModal = dynamic(() => import("@/components/campaigns/AddLeadsToCampaignModal"));
 
@@ -106,8 +105,7 @@ import {
   LeadTicker,
   AD_CAMPAIGN_OPTIONS,
   adCampaignFilterLabel,
-  LeadDetailsModal
-} from "@/components/leads/LeadUi";
+  LeadDetailsModal, LeadKindTag } from "@/components/leads/LeadUi";
 import type { SentFilter, LatestLead, LeadSummaryApiResponse } from "@/components/leads/LeadUi";
 
 type LeadForm = { name: string; phone: string; email: string; treatment: string; message: string };
@@ -1878,6 +1876,7 @@ export default function LeadsClient() {
               {filtered.map((lead) => {
                 const duplicate = isDuplicateLead(lead);
                 const cfg = STATUS_CONFIG[lead.status] ?? STATUS_CONFIG.New;
+                const kind = leadKind(lead).kind;
                 return (
                   <button
                     key={lead.id}
@@ -1885,13 +1884,17 @@ export default function LeadsClient() {
                     type="button"
                     role="option"
                     aria-selected={selectedLead?.id === lead.id}
+                    data-kind={kind}
                     className={lx.inboxItem}
                     onClick={() => setSelectedLead(lead)}
                   >
                     <span className={lx.inboxIni} aria-hidden="true">{initials(lead.name)}</span>
                     <span className="min-w-0">
                       <span className={`block ${lx.inboxName}`}>{lead.name || "Unnamed lead"}</span>
-                      <span className={`block ${lx.inboxSub}`}>{duplicate ? "Possible duplicate" : lead.treatment || sourceLabel(lead.source)}</span>
+                      <span className={lx.inboxSubRow}>
+                        <LeadKindTag lead={lead} />
+                        <span className={lx.inboxSub}>{duplicate ? "Possible duplicate" : lead.treatment || sourceLabel(lead.source)}</span>
+                      </span>
                     </span>
                     <span className={lx.inboxMeta}>
                       {timeAgo(lead.createdAt)}
@@ -1945,6 +1948,7 @@ export default function LeadsClient() {
                         >
                           {lead.name || "Unnamed lead"}
                         </p>
+                        <div className="mt-1"><LeadKindTag lead={lead} /></div>
                         <p
                           className="mt-1 text-xs [overflow-wrap:anywhere]"
                           style={{ color: MUTED }}
