@@ -16,13 +16,15 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, useId } from "react";
 import DashboardLayout from "@/components/layout/DashboardLayout";
+import h from "@/components/campaigns/workspace/campaign-head.module.css";
 import {
   ActivityInsight,
   ChannelStrip,
   LeadJourney,
-  MetricExplorer,
+  MetricChart,
+  MetricStrip,
   SourcesInsight,
   TimingInsight,
   TodayCard,
@@ -294,6 +296,8 @@ function OverviewContent({
   onReviewFailedSms: (id: string) => void;
 }) {
   const [failureReviewOpen, setFailureReviewOpen] = useState(false);
+  const [metricIndex, setMetricIndex] = useState(0);
+  const chartId = useId();
   const activityNow = Date.parse(data.period.to);
   const trend = data.leadTrend;
   const s = data.leadSummary;
@@ -323,16 +327,17 @@ function OverviewContent({
 
   return (
     <div className={`${ov.page} mx-auto max-w-[1600px] transition-opacity ${refreshing ? "opacity-70" : "opacity-100"}`} aria-busy={refreshing}>
-      <section className={`${ov.head} ${ov.reveal}`} aria-labelledby="overview-title">
-        <div>
-          <span className={ov.eyebrow}>Growth pulse · {data.period.label}</span>
-          <h1 id="overview-title" className={ov.title}>Growth <em>overview</em></h1>
+      <header className={h.head} aria-labelledby="overview-title">
+        <div className="min-w-0">
+          <p className={h.eyebrow}>Growth pulse · {data.period.label}</p>
+          <h1 id="overview-title" className={h.title}>
+            <span>Growth <em className={ov.titleAccent}>overview</em></span>
+            <span className={h.state} data-running=""><i />Through {formatDateTime(data.period.to)}</span>
+          </h1>
+          <p className={h.lead}>Every new lead and call, how fast the team reached them, and what booked.</p>
         </div>
-        <div className={ov.headMeta}>
-          <span>Through {formatDateTime(data.period.to)}</span>
-          <LeadExportButtons />
-        </div>
-      </section>
+        <div className={h.headActions}><LeadExportButtons /></div>
+      </header>
 
       {refreshError && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] px-4 py-3 text-sm text-[var(--warning-text)]">
@@ -343,12 +348,16 @@ function OverviewContent({
         </div>
       )}
 
+      {data.errors.leads ? null : (
+        <MetricStrip metrics={metrics} selected={metricIndex} onSelect={setMetricIndex} panelId={chartId} previousLabel={data.period.previousLabel} />
+      )}
+
       <div className={ov.layout}>
         <div className={ov.mainCol}>
           {data.errors.leads ? (
             <div className={`${ov.card} ${ov.panel}`}><SectionError message={data.errors.leads} onRetry={onRetry} /></div>
           ) : (
-            <MetricExplorer metrics={metrics} trend={trend} previousLabel={data.period.previousLabel} periodLabel={data.period.label} />
+            <MetricChart metric={metrics[metricIndex]} trend={trend} periodLabel={data.period.label} panelId={chartId} tabId={`${chartId}-tab-${metricIndex}`} />
           )}
 
           <section className={`${ov.card} ${ov.panel} ${ov.reveal}`} style={{ "--i": 2 } as CSSProperties} aria-labelledby="journey-title">
@@ -1221,21 +1230,23 @@ function SectionError({ message, onRetry }: { message: string; onRetry?: () => v
 function OverviewSkeleton() {
   return (
     <div className="mx-auto max-w-[1600px]" aria-label="Loading Growth Command Center" role="status">
-      <div className="space-y-2">
-        <div className="h-3 w-24 animate-pulse rounded bg-[var(--surface-2)]" />
-        <div className="h-7 w-64 animate-pulse rounded bg-[var(--surface-2)]" />
+      <div className="space-y-3">
+        <div className="h-3 w-40 animate-pulse rounded bg-[var(--surface-2)]" />
+        <div className="h-9 w-72 animate-pulse rounded bg-[var(--surface-2)]" />
+        <div className="h-4 w-96 max-w-full animate-pulse rounded bg-[var(--surface-2)]" />
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      <div className="mt-8 grid grid-cols-2 gap-x-6 gap-y-5 border-b border-[var(--border-subtle)] pb-6 sm:grid-cols-3 xl:grid-cols-6">
         {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="h-28 animate-pulse rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-1)]" />
+          <div key={i} className="space-y-2">
+            <div className="h-2.5 w-20 animate-pulse rounded bg-[var(--surface-2)]" />
+            <div className="h-8 w-16 animate-pulse rounded bg-[var(--surface-2)]" />
+            <div className="h-2.5 w-24 animate-pulse rounded bg-[var(--surface-2)]" />
+          </div>
         ))}
       </div>
-      <div className="mt-4 grid grid-cols-12 gap-4">
-        <div className="col-span-12 h-72 animate-pulse rounded-[20px] bg-[var(--surface-1)] xl:col-span-4" />
-        <div className="col-span-12 h-72 animate-pulse rounded-[20px] bg-[var(--surface-1)] xl:col-span-8" />
-        <div className="col-span-12 h-72 animate-pulse rounded-[20px] bg-[var(--surface-1)] xl:col-span-4" />
-        <div className="col-span-12 h-72 animate-pulse rounded-[20px] bg-[var(--surface-1)] xl:col-span-4" />
-        <div className="col-span-12 h-72 animate-pulse rounded-[20px] bg-[var(--surface-1)] xl:col-span-4" />
+      <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="h-80 animate-pulse rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface-1)]" />
+        <div className="h-80 animate-pulse rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface-1)]" />
       </div>
       <span className="sr-only">Loading lead, campaign, delivery, clinic and advertising analytics.</span>
     </div>

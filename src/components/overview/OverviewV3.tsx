@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { ArrowRight } from "lucide-react";
 import type {
   DeliveryChannelHealth,
@@ -49,7 +49,7 @@ function Delta({ metric, invert = false, previousLabel }: { metric: OverviewMetr
   );
 }
 
-/* ── Metric explorer: the six numbers are tabs over one chart ─────────────── */
+/* ── Key numbers: a plain number strip that picks the chart below ─────────── */
 
 export type ExplorerMetric = {
   key: string;
@@ -65,119 +65,166 @@ export type ExplorerMetric = {
   note?: { label: string; href: string };
 };
 
-export function MetricExplorer({ metrics, trend, previousLabel, periodLabel }: { metrics: ExplorerMetric[]; trend: LeadTrendPoint[]; previousLabel: string; periodLabel: string }) {
-  const [selected, setSelected] = useState(0);
-  const [hover, setHover] = useState<number | null>(null);
+export function MetricStrip({ metrics, selected, onSelect, panelId, previousLabel }: {
+  metrics: ExplorerMetric[];
+  selected: number;
+  onSelect: (index: number) => void;
+  panelId: string;
+  previousLabel: string;
+}) {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const id = useId();
-  const m = metrics[selected];
-
-  const W = 760, H = 250, PX = 36, PY = 22;
-  const geometry = useMemo(() => {
-    const series = m.series ?? [];
-    const values = series.filter((v): v is number => v !== null);
-    if (!values.length || !values.some((v) => v > 0)) return null;
-    const max = Math.max(...values) * 1.15 || 1;
-    const step = series.length > 1 ? (W - PX * 2) / (series.length - 1) : 0;
-    const points = series.map((v, i) => (v === null ? null : { x: PX + i * step, y: H - PY - (v / max) * (H - PY * 2), v }));
-    let line = "";
-    let open = false;
-    points.forEach((p) => {
-      if (!p) { open = false; return; }
-      line += `${open ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)} `;
-      open = true;
-    });
-    const valid = points.filter((p): p is { x: number; y: number; v: number } => !!p);
-    const area = valid.length > 1 ? `M${valid[0].x},${H - PY} ${valid.map((p) => `L${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")} L${valid[valid.length - 1].x},${H - PY} Z` : "";
-    return { max, step, points, line, area, last: valid[valid.length - 1] };
-  }, [m.series]);
-
-  const labelIdx = trend.length > 1 ? [0, Math.round((trend.length - 1) / 3), Math.round(((trend.length - 1) * 2) / 3), trend.length - 1] : [0];
-  const fmt = (v: number) => (m.unit === "percent" ? `${Math.round(v)}%` : integer.format(Math.round(v)));
-
   function onKey(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
     event.preventDefault();
     const next = (selected + (event.key === "ArrowRight" ? 1 : metrics.length - 1)) % metrics.length;
-    setSelected(next);
+    onSelect(next);
     tabRefs.current[next]?.focus();
   }
+  return (
+    <div className={`${o.kpis} ${o.reveal}`} style={{ "--i": 1 } as CSSProperties} role="tablist" aria-label="Key numbers. Choose one to chart it." onKeyDown={onKey}>
+      {metrics.map((item, i) => (
+        <button
+          key={item.key}
+          ref={(el) => { tabRefs.current[i] = el; }}
+          id={`${panelId}-tab-${i}`}
+          type="button"
+          role="tab"
+          aria-selected={i === selected}
+          aria-controls={panelId}
+          tabIndex={i === selected ? 0 : -1}
+          className={o.kpi}
+          onClick={() => onSelect(i)}
+        >
+          <span className={o.kpiLabel}>{item.label}</span>
+          <span className={o.kpiValue}>{item.display}</span>
+          <Delta metric={item.metric} invert={item.invert} previousLabel={previousLabel} />
+        </button>
+      ))}
+    </div>
+  );
+}
 
-  function onMove(event: MouseEvent<SVGSVGElement>) {
-    if (!geometry || !geometry.step) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / rect.width) * W;
-    const i = Math.max(0, Math.min(trend.length - 1, Math.round((x - PX) / geometry.step)));
-    setHover(geometry.points[i] ? i : null);
-  }
+/** Whole-number gridlines that never repeat (0, 1, 2 … or 0, 5, 10 …). */
+function axisTicks(max: number, percent: boolean) {
+  if (percent) return [0, 25, 50, 75, 100];
+  const top = Math.max(1, Math.ceil(max));
+  const step = top <= 4 ? 1 : [1, 2, 5, 10, 20, 25, 50, 100, 250, 500].find((s) => top / s <= 4) ?? Math.ceil(top / 4);
+  const ticks: number[] = [];
+  for (let t = 0; t <= top + step - 1 && ticks.length < 6; t += step) ticks.push(t);
+  return ticks;
+}
 
-  const hp = hover !== null && geometry ? geometry.points[hover] : null;
+export function MetricChart({ metric: m, trend, periodLabel, panelId, tabId }: {
+  metric: ExplorerMetric;
+  trend: LeadTrendPoint[];
+  periodLabel: string;
+  panelId: string;
+  tabId: string;
+}) {
+  const [hover, setHover] = useState<number | null>(null);
+  const percent = m.unit === "percent";
+  // Draw at the real on-screen width so text and bars keep their true size on every screen.
+  const wrapRef = useRef<HTMLElement>(null);
+  const [W, setW] = useState(760);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setW(Math.max(280, Math.round(entry.contentRect.width))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const narrow = W < 520;
+  const fmt = (v: number) => (percent ? `${Math.round(v)}%` : integer.format(Math.round(v)));
+
+  const H = narrow ? 200 : 240, PL = 30, PR = 8, PT = 22, PB = 26;
+  const chart = useMemo(() => {
+    const series = m.series ?? [];
+    const values = series.filter((v): v is number => v !== null);
+    if (!values.length || !values.some((v) => v > 0)) return null;
+    const ticks = axisTicks(Math.max(...values), percent);
+    const top = ticks[ticks.length - 1] || 1;
+    const slot = (W - PL - PR) / series.length;
+    const bw = Math.max(3, Math.min(26, slot * 0.58));
+    const y = (v: number) => H - PB - (v / top) * (H - PT - PB);
+    const avg = values.reduce((a, b) => a + b, 0) / values.length;
+    let peak = -1;
+    series.forEach((v, i) => { if (v !== null && (peak < 0 || v >= (series[peak] ?? 0))) peak = i; });
+    let last = -1;
+    series.forEach((v, i) => { if (v !== null) last = i; });
+    const labelEvery = series.length <= 35 && !narrow ? 7 : Math.ceil(series.length / (narrow ? 4 : 6));
+    return { series, ticks, top, slot, bw, y, avg, peak, last, labelEvery };
+  }, [m.series, percent, W, H, narrow]);
+
+  const hv = hover !== null && chart ? chart.series[hover] : null;
+  const showValues = chart ? chart.bw >= 9 && (!percent || chart.slot >= 30) : false;
 
   return (
-    <section className={`${o.card} ${o.explorer} ${o.reveal}`} style={{ "--i": 1 } as CSSProperties} aria-label="Key numbers">
-      <div className={o.tabs} role="tablist" aria-label="Choose a metric" onKeyDown={onKey}>
-        {metrics.map((item, i) => (
-          <button
-            key={item.key}
-            ref={(el) => { tabRefs.current[i] = el; }}
-            id={`${id}-tab-${i}`}
-            type="button"
-            role="tab"
-            aria-selected={i === selected}
-            aria-controls={`${id}-panel`}
-            tabIndex={i === selected ? 0 : -1}
-            className={o.tab}
-            style={{ "--c": item.color } as CSSProperties}
-            onClick={() => setSelected(i)}
-          >
-            <span className={o.tabLabel}>{item.label}</span>
-            <span className={o.tabValue}>{item.display}</span>
-            <Delta metric={item.metric} invert={item.invert} previousLabel={previousLabel} />
-          </button>
-        ))}
-      </div>
-      <div className={o.exBody} id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-tab-${selected}`}>
-        <div className={o.exHead}>
-          <div>
-            <span className={o.exLabel}>{m.label}{m.series && m.unit !== "percent" ? " per day" : m.unit === "percent" ? " by day" : ""}</span>
-            <span className={o.exNote}>{periodLabel}</span>
-          </div>
+    <section ref={wrapRef} className={`${o.card} ${o.chartCard} ${o.reveal}`} style={{ "--i": 2, "--c": m.color } as CSSProperties} id={panelId} role="tabpanel" aria-labelledby={tabId}>
+      <div className={o.exHead}>
+        <div>
+          <h2 className={o.exLabel}>{m.label}{m.series ? (percent ? " by day" : " per day") : ""}</h2>
+          <span className={o.exNote}>{periodLabel}</span>
+        </div>
+        <div className={o.exFacts}>
+          {chart ? (
+            <>
+              <span>Average <b>{percent ? `${Math.round(chart.avg)}%` : chart.avg.toFixed(1)}</b>{percent ? "" : " a day"}</span>
+              {chart.peak >= 0 && trend[chart.peak] ? <span>Best day <b>{trend[chart.peak].label}</b> · {fmt(chart.series[chart.peak] ?? 0)}</span> : null}
+            </>
+          ) : null}
           {m.note ? <Link href={m.note.href} className={o.link}>{m.note.label}</Link> : null}
         </div>
-        {geometry ? (
-          <div className={o.chartWrap}>
-            <svg className={o.chart} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${m.label} by day, ${periodLabel}`} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
-              {[0, 1, 2, 3, 4].map((g) => {
-                const y = PY + (g * (H - PY * 2)) / 4;
-                return (
-                  <g key={g}>
-                    <line x1={PX} x2={W - PX} y1={y} y2={y} stroke="var(--border-subtle)" strokeDasharray="2 6" />
-                    <text x={0} y={y + 4}>{fmt(geometry.max * (1 - g / 4))}</text>
-                  </g>
-                );
-              })}
-              {labelIdx.map((i, n) => trend[i] ? (
-                <text key={i} x={PX + i * geometry.step} y={H - 2} textAnchor={n === 0 ? "start" : n === labelIdx.length - 1 ? "end" : "middle"}>{trend[i].label}</text>
-              ) : null)}
-              {geometry.area ? <path d={geometry.area} fill={m.color} opacity={0.08} /> : null}
-              <path d={geometry.line} fill="none" stroke={m.color} strokeWidth={2.6} strokeLinejoin="round" strokeLinecap="round" />
-              {hp ? <line x1={hp.x} x2={hp.x} y1={PY} y2={H - PY} stroke="var(--border-strong)" /> : null}
-              {hp ? <circle cx={hp.x} cy={hp.y} r={5} fill={m.color} stroke="var(--surface-1)" strokeWidth={2.5} /> :
-                geometry.last ? <circle cx={geometry.last.x} cy={geometry.last.y} r={5} fill={m.color} stroke="var(--surface-1)" strokeWidth={2.5} /> : null}
-            </svg>
-            {hp && hover !== null ? (
-              <div className={o.tip} style={{ left: `${(hp.x / W) * 100}%` }}>{trend[hover]?.label}<b>{fmt(hp.v)}</b></div>
-            ) : null}
-          </div>
-        ) : (
-          <div className={o.chartEmpty}>{m.emptyNote ?? `No ${m.label.toLowerCase()} in this period yet.`}</div>
-        )}
       </div>
+      {chart ? (
+        <div className={o.chartWrap}>
+          <svg className={o.chart} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${m.label} by day, ${periodLabel}`} onMouseLeave={() => setHover(null)}>
+            {chart.ticks.map((t) => (
+              <g key={t}>
+                <line x1={PL} x2={W - PR} y1={chart.y(t)} y2={chart.y(t)} className={t === 0 ? o.base : o.grid} />
+                <text x={PL - 10} y={chart.y(t) + 4} textAnchor="end">{percent ? `${t}%` : t}</text>
+              </g>
+            ))}
+            {chart.series.map((v, i) => {
+              const cx = PL + chart.slot * (i + 0.5);
+              const labelled = (chart.series.length - 1 - i) % chart.labelEvery === 0;
+              const active = hover === i || (hover === null && i === chart.last);
+              const h = v === null ? 0 : Math.max(v > 0 ? 3 : 2, H - PB - chart.y(v));
+              return (
+                <g key={i} onMouseEnter={() => setHover(i)}>
+                  <rect x={PL + chart.slot * i} y={PT} width={chart.slot} height={H - PT - PB} fill="transparent" />
+                  {v !== null ? (
+                    <rect
+                      className={`${o.col} ${v === 0 ? o.colZero : ""} ${active ? o.colOn : ""}`}
+                      x={cx - chart.bw / 2}
+                      y={H - PB - h}
+                      width={chart.bw}
+                      height={h}
+                      rx={Math.min(5, chart.bw / 2)}
+                      style={{ "--d": `${i * 14}ms` } as CSSProperties}
+                    />
+                  ) : null}
+                  {showValues && v !== null && v > 0 ? <text className={o.colValue} x={cx} y={H - PB - h - 6} textAnchor="middle">{fmt(v)}</text> : null}
+                  {labelled && trend[i] ? <text x={cx} y={H - 6} textAnchor="middle">{trend[i].label}</text> : null}
+                </g>
+              );
+            })}
+            <line x1={PL} x2={W - PR} y1={chart.y(chart.avg)} y2={chart.y(chart.avg)} className={o.avg} />
+            <text className={o.avgLabel} x={W - PR} y={chart.y(chart.avg) - 5} textAnchor="end">avg</text>
+          </svg>
+          {hover !== null && trend[hover] ? (
+            <div className={o.tip} style={{ left: `${((PL + chart.slot * (hover + 0.5)) / W) * 100}%` }}>
+              {trend[hover].label}<b>{hv === null ? "No leads" : fmt(hv)}</b>
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <div className={o.chartEmpty}>{m.emptyNote ?? `No ${m.label.toLowerCase()} in this period yet.`}</div>
+      )}
     </section>
   );
 }
 
-/* ── Lead journey: funnel as a stage flow ─────────────────────────────────── */
+/* ── Lead journey: one row per stage, measured against new leads ─────────── */
 
 const STAGE_COLORS: Record<LeadFunnelStage["key"], string> = {
   new: "var(--brand-primary)",
@@ -190,22 +237,25 @@ export function LeadJourney({ stages }: { stages: LeadFunnelStage[] }) {
   const first = stages[0]?.count ?? 0;
   if (!first) return <p className={o.muted}>Lead stages appear once records arrive.</p>;
   return (
-    <div className={o.flow} role="list" aria-label="Lead conversion stages">
+    <ol className={o.funnel} aria-label="Lead conversion stages">
       {stages.map((stage, i) => {
-        const next = stages[i + 1];
-        const conv = next?.conversionFromPrevious ?? null;
+        const prev = stages[i - 1];
+        const conv = prev && prev.count > 0 ? stage.conversionFromPrevious : null;
+        const share = Math.round((stage.count / first) * 100);
+        const weak = conv !== null && conv < 50 && (prev?.count ?? 0) >= 3;
         return (
-          <div key={stage.key} className={o.stage} role="listitem" style={{ "--c": STAGE_COLORS[stage.key] } as CSSProperties}>
-            <div className={o.bar}><i style={{ height: `${Math.max(6, (stage.count / first) * 100)}%` }} /></div>
-            <span className={o.stageValue}>{integer.format(stage.count)}</span>
-            <span className={o.stageLabel}>{stage.label}</span>
-            {next && conv !== null ? (
-              <span className={`${o.conv} ${conv < 50 ? o.convLow : ""}`} title={`${conv}% move on to ${next.label}`}>{conv}%</span>
-            ) : null}
-          </div>
+          <li key={stage.key} style={{ "--c": STAGE_COLORS[stage.key], "--w": `${Math.max(stage.count ? 2 : 0, share)}%`, "--d": `${i * 90}ms` } as CSSProperties}>
+            <span className={o.fName}>
+              {stage.label}
+              {i === 0 ? <small>Everyone who reached out</small> : conv !== null ? <small className={weak ? o.fWeak : ""}>{conv}% of {prev.label.toLowerCase()}</small> : <small>{share}% of new leads</small>}
+            </span>
+            <span className={o.fTrack} aria-hidden="true"><i /></span>
+            <b className={o.fCount}>{integer.format(stage.count)}</b>
+            <span className={o.fShare}>{i === 0 ? "100%" : `${share}%`}</span>
+          </li>
         );
       })}
-    </div>
+    </ol>
   );
 }
 
@@ -216,6 +266,13 @@ export function TodayCard({ trend, todayKey }: { trend: LeadTrendPoint[]; todayK
   const latest = todayPoint ?? trend[trend.length - 1];
   const lastWeek = trend.slice(-7);
   const weekMax = Math.max(1, ...lastWeek.map((p) => p.leads));
+  const weekTotal = lastWeek.reduce((sum, p) => sum + p.leads, 0);
+  const tiles: Array<[string, number]> = [
+    ["New leads", latest?.leads ?? 0],
+    ["Contacted", latest?.contacted ?? 0],
+    ["Replied", latest?.replied ?? 0],
+    ["Booked", latest?.booked ?? 0],
+  ];
   return (
     <section className={`${o.card} ${o.panel} ${o.today} ${o.reveal}`} style={{ "--i": 2 } as CSSProperties} aria-labelledby="today-title">
       <div className={o.panelHead}>
@@ -225,19 +282,27 @@ export function TodayCard({ trend, todayKey }: { trend: LeadTrendPoint[]; todayK
         </div>
         {todayPoint ? <span className={o.liveTag}><i aria-hidden="true" />Live</span> : null}
       </div>
-      <div className={o.todayGrid}>
-        <div className={o.todayTile}><b>{integer.format(latest?.leads ?? 0)}</b><span>New leads</span></div>
-        <div className={o.todayTile}><b>{integer.format(latest?.contacted ?? 0)}</b><span>Contacted</span></div>
-        <div className={o.todayTile}><b>{integer.format(latest?.replied ?? 0)}</b><span>Replied</span></div>
-        <div className={o.todayTile}><b>{integer.format(latest?.booked ?? 0)}</b><span>Booked</span></div>
-      </div>
-      {lastWeek.length > 1 ? (
-        <>
-          <div className={o.week} role="img" aria-label="New leads over the last 7 days">
-            {lastWeek.map((p, i) => <i key={p.date} className={i === lastWeek.length - 1 ? o.weekNow : ""} style={{ height: `${(p.leads / weekMax) * 100}%` }} title={`${p.label}: ${p.leads} leads`} />)}
+      <dl className={o.todayGrid}>
+        {tiles.map(([label, value]) => (
+          <div key={label} className={o.todayTile} data-zero={value === 0 ? "" : undefined}>
+            <dt>{label}</dt>
+            <dd>{integer.format(value)}</dd>
           </div>
-          <div className={o.weekAxis} aria-hidden="true">{lastWeek.map((p) => <span key={p.date}>{WEEKDAYS[weekdayOf(p.date)]?.[0] ?? ""}</span>)}</div>
-        </>
+        ))}
+      </dl>
+      {lastWeek.length > 1 ? (
+        <div className={o.weekBlock}>
+          <p className={o.weekHead}><span>Last 7 days</span><b>{integer.format(weekTotal)} new {weekTotal === 1 ? "lead" : "leads"}</b></p>
+          <div className={o.week} role="img" aria-label={`New leads over the last 7 days: ${lastWeek.map((p) => `${p.label} ${p.leads}`).join(", ")}`}>
+            {lastWeek.map((p, i) => (
+              <div key={p.date} className={o.weekCol} data-now={i === lastWeek.length - 1 ? "" : undefined} title={`${p.label}: ${p.leads} ${p.leads === 1 ? "lead" : "leads"}`}>
+                <span className={o.weekNum}>{p.leads || ""}</span>
+                <i style={{ height: p.leads ? `${Math.max(12, (p.leads / weekMax) * 100)}%` : "3px" }} />
+                <span className={o.weekDay}>{WEEKDAYS[weekdayOf(p.date)]?.[0] ?? ""}</span>
+              </div>
+            ))}
+          </div>
+        </div>
       ) : null}
     </section>
   );
