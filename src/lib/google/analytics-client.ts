@@ -140,13 +140,29 @@ function leadRequest(
 function reportRequestsFor(
   selected: { from: string; to: string },
   hostname: string | null,
-): { first: ReportRequest[]; second: ReportRequest[]; ranges: ReturnType<typeof dateRanges> } {
+): { first: ReportRequest[]; second: ReportRequest[]; third: ReportRequest[]; ranges: ReturnType<typeof dateRanges> } {
   const ranges = dateRanges(selected);
   const current = ranges.current;
   const previous = ranges.previous;
 
   return {
     ranges,
+    // Previous period, day by day, for the dashed comparison line.
+    third: [
+      {
+        dateRanges: range(previous.start, previous.end),
+        dimensions: [{ name: "date" }],
+        metrics: [
+          { name: "activeUsers" },
+          { name: "sessions" },
+          { name: "screenPageViews" },
+        ],
+        dimensionFilter: reportFilter(hostname),
+        orderBys: [{ dimension: { dimensionName: "date" } }],
+        keepEmptyRows: true,
+      },
+      leadRequest(previous.start, previous.end, hostname, true),
+    ],
     first: [
       summaryRequest(current.start, current.end, hostname),
       summaryRequest(previous.start, previous.end, hostname),
@@ -314,9 +330,9 @@ async function loadWebsiteAnalytics(
     scopes: [ANALYTICS_SCOPE],
   });
   const analytics = google.analyticsdata({ version: "v1beta", auth });
-  const { first, second, ranges } = reportRequestsFor(range, hostname);
+  const { first, second, third, ranges } = reportRequestsFor(range, hostname);
 
-  const [firstBatch, secondBatch, realtimeUsers, realtimeEvents, realtimePages, realtimeTrend, realtimeDevices, realtimeLocations] =
+  const [firstBatch, secondBatch, thirdBatch, realtimeUsers, realtimeEvents, realtimePages, realtimeTrend, realtimeDevices, realtimeLocations] =
     await Promise.all([
     analytics.properties.batchRunReports({
       property: `properties/${propertyId}`,
@@ -325,6 +341,10 @@ async function loadWebsiteAnalytics(
     analytics.properties.batchRunReports({
       property: `properties/${propertyId}`,
       requestBody: { requests: second },
+    }),
+    analytics.properties.batchRunReports({
+      property: `properties/${propertyId}`,
+      requestBody: { requests: third },
     }),
     analytics.properties.runRealtimeReport({
       property: "properties/" + propertyId,
@@ -378,6 +398,7 @@ async function loadWebsiteAnalytics(
 
   const firstReports = firstBatch.data.reports ?? [];
   const secondReports = secondBatch.data.reports ?? [];
+  const thirdReports = thirdBatch.data.reports ?? [];
   const currentLeads = reportMetricTotal(firstReports[2]);
   const previousLeads = reportMetricTotal(firstReports[3]);
   const realtimeCounts = realtimeEventCounts(realtimeEvents.data);
@@ -396,6 +417,12 @@ async function loadWebsiteAnalytics(
       firstReports[2],
       ranges.current.start,
       ranges.current.end,
+    ),
+    previousTrend: normalizeTrend(
+      thirdReports[0],
+      thirdReports[1],
+      ranges.previous.start,
+      ranges.previous.end,
     ),
     sources: normalizeSources(secondReports[1], secondReports[2]),
     pages: normalizePages(secondReports[3]),

@@ -8,10 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function WebsiteAnalyticsPage() {
   await requirePageAuth({ next: "/website-analytics" });
   return (
-    <DashboardLayout
-      title="Website Analytics"
-      subtitle="GA4 traffic, engagement, acquisition, pages, devices, and lead activity"
-    >
+    <DashboardLayout title="Website Analytics" titleInPage>
       <Suspense>
         <WebsiteAnalyticsClient />
       </Suspense>

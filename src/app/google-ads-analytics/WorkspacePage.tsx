@@ -48,7 +48,7 @@ const META: Record<WorkspaceTab, { title: string; subtitle: string }> = {
 export default async function WorkspacePage({ tab }: { tab: WorkspaceTab }) {
   await requirePageAuth({ next: TAB_PATHS[tab] });
   return (
-    <DashboardLayout title={META[tab].title} subtitle={META[tab].subtitle}>
+    <DashboardLayout title={META[tab].title} titleInPage>
       <GoogleAdsAnalyticsClient routeTab={tab} />
     </DashboardLayout>
   );

@@ -81,3 +81,15 @@
   .miniStrip { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 14px; }
   .miniStrip div:nth-child(3) { padding-left: 0; border-left: 0; }
 }
+
+/* Phones: one swipeable line of tabs instead of wrapping rows. */
+@media (max-width: 640px) {
+  .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin-left: -4px; padding-left: 4px; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: none; white-space: nowrap; }
+}
+
+/* Link tabs (detail pages use links with aria-current). */
+a.tab { text-decoration: none; }
+.tab[aria-current="page"] { color: var(--text-primary); }
+.tab[aria-current="page"]::after { transform: scaleX(1); opacity: 1; }

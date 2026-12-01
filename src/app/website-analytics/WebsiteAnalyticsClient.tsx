@@ -11,26 +11,19 @@ import {
   ExternalLink,
   FileBarChart,
   Globe2,
-  Laptop2,
   Loader2,
   LockKeyhole,
   MousePointerClick,
   RefreshCw,
   Route,
-  Smartphone,
-  Tablet,
   Target,
-  TrendingDown,
-  TrendingUp,
   Users,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import {
-  WebsiteLiveActivityChart,
-  WebsiteRealtimeDeviceChart,
-  WebsiteSourceChart,
-  WebsiteTrafficChart,
-} from "@/app/website-analytics/WebsiteAnalyticsCharts";
+import dynamic from "next/dynamic";
+
+// Only the empty state uses these recharts charts, so they load on demand.
+const WebsiteLiveActivityChart = dynamic(() => import("@/app/website-analytics/WebsiteAnalyticsCharts").then((m) => m.WebsiteLiveActivityChart), { ssr: false });
+const WebsiteRealtimeDeviceChart = dynamic(() => import("@/app/website-analytics/WebsiteAnalyticsCharts").then((m) => m.WebsiteRealtimeDeviceChart), { ssr: false });
 import { DASHBOARD_REFRESH_EVENT } from "@/lib/dashboard-refresh";
 import DateRangeFilter from "@/components/ui/DateRangeFilter";
 import { dateRangeParams, formatRangeLabel } from "@/lib/date-range";
@@ -38,9 +31,9 @@ import { ANALYTICS_DATE_PRESETS, ANALYTICS_MAX_DAYS, defaultAnalyticsRange, reso
 import type {
   WebsiteAnalyticsRealtime,
   WebsiteAnalyticsSnapshot,
-  WebsiteAnalyticsSummary,
 } from "@/lib/google/analytics-types";
-import StackedTable from "@/components/ui/StackedTable";
+import WebsiteAnalyticsReport from "./WebsiteAnalyticsReport";
+import w from "./page.module.css";
 
 type AnalyticsError = {
   message: string;
@@ -54,103 +47,6 @@ const numberFormatter = new Intl.NumberFormat("en-US", {
 
 function percent(value: number, digits = 1) {
   return `${(value * 100).toFixed(digits)}%`;
-}
-
-function duration(seconds: number) {
-  const safe = Math.max(0, Math.round(seconds));
-  if (safe < 60) return `${safe}s`;
-  const minutes = Math.floor(safe / 60);
-  const remainder = safe % 60;
-  return `${minutes}m ${remainder}s`;
-}
-
-function change(current: number, previous: number) {
-  if (previous <= 0) return current > 0 ? null : 0;
-  return ((current - previous) / previous) * 100;
-}
-
-function MetricCard({
-  label,
-  value,
-  detail,
-  current,
-  previous,
-  icon: Icon,
-  accent = "brand",
-  inverse = false,
-}: {
-  label: string;
-  value: string;
-  detail: string;
-  current: number;
-  previous: number;
-  icon: LucideIcon;
-  accent?: "brand" | "teal" | "blue" | "gold";
-  inverse?: boolean;
-}) {
-  const delta = change(current, previous);
-  const favorable = delta !== null && (inverse ? delta <= 0 : delta >= 0);
-  const colors = {
-    brand: ["var(--brand-primary)", "var(--brand-primary-soft)"],
-    teal: ["var(--success-text)", "var(--success-bg)"],
-    blue: ["var(--info-text)", "var(--info-bg)"],
-    gold: ["var(--warning-text)", "var(--warning-bg)"],
-  } as const;
-  const [color, background] = colors[accent];
-
-  return (
-    <article
-      className="rounded-2xl border p-4 sm:p-5"
-      style={{
-        background: "var(--surface-1)",
-        borderColor: "var(--border-subtle)",
-        boxShadow: "var(--shadow-soft)",
-      }}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div
-          className="grid size-10 shrink-0 place-items-center rounded-xl"
-          style={{ color, background }}
-        >
-          <Icon size={18} />
-        </div>
-        {delta === null ? (
-          <span
-            className="rounded-full px-2 py-1 text-[10px] font-bold"
-            style={{ color: "var(--text-muted)", background: "var(--surface-2)" }}
-          >
-            New activity
-          </span>
-        ) : (
-          <span
-            className="flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold tabular-nums"
-            style={{
-              color: favorable ? "var(--success-text)" : "var(--danger-text)",
-              background: favorable ? "var(--success-bg)" : "var(--danger-bg)",
-            }}
-          >
-            {delta >= 0 ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
-            {Math.abs(delta).toFixed(1)}%
-          </span>
-        )}
-      </div>
-      <p
-        className="mt-4 text-[10px] font-bold uppercase tracking-[.14em]"
-        style={{ color: "var(--text-muted)" }}
-      >
-        {label}
-      </p>
-      <p
-        className="mt-1 text-2xl font-bold tracking-tight tabular-nums sm:text-[1.75rem]"
-        style={{ color: "var(--text-primary)" }}
-      >
-        {value}
-      </p>
-      <p className="mt-1 text-xs leading-5" style={{ color: "var(--text-muted)" }}>
-        {detail}
-      </p>
-    </article>
-  );
 }
 
 function Panel({
@@ -205,13 +101,6 @@ function Panel({
       <div className="p-4 sm:p-5">{children}</div>
     </section>
   );
-}
-
-function DeviceIcon({ device }: { device: string }) {
-  const name = device.toLowerCase();
-  if (name === "mobile") return <Smartphone size={15} />;
-  if (name === "tablet") return <Tablet size={15} />;
-  return <Laptop2 size={15} />;
 }
 
 function AnalyticsSkeleton() {
@@ -544,87 +433,6 @@ function EmptyState({
   );
 }
 
-function summaryMetrics(
-  current: WebsiteAnalyticsSummary,
-  previous: WebsiteAnalyticsSummary,
-) {
-  return [
-    {
-      label: "Active visitors",
-      value: numberFormatter.format(current.activeUsers),
-      detail: `${numberFormatter.format(current.newUsers)} first-time visitors`,
-      current: current.activeUsers,
-      previous: previous.activeUsers,
-      icon: Users,
-      accent: "brand" as const,
-    },
-    {
-      label: "Sessions",
-      value: numberFormatter.format(current.sessions),
-      detail: `${current.viewsPerSession.toFixed(2)} views per session`,
-      current: current.sessions,
-      previous: previous.sessions,
-      icon: Route,
-      accent: "blue" as const,
-    },
-    {
-      label: "Page views",
-      value: numberFormatter.format(current.pageViews),
-      detail: "Repeated page views included",
-      current: current.pageViews,
-      previous: previous.pageViews,
-      icon: FileBarChart,
-      accent: "gold" as const,
-    },
-    {
-      label: "Engagement rate",
-      value: percent(current.engagementRate),
-      detail: `${numberFormatter.format(current.engagedSessions)} engaged sessions`,
-      current: current.engagementRate,
-      previous: previous.engagementRate,
-      icon: Activity,
-      accent: "teal" as const,
-    },
-    {
-      label: "Bounce rate",
-      value: percent(current.bounceRate),
-      detail: "Sessions that were not engaged",
-      current: current.bounceRate,
-      previous: previous.bounceRate,
-      icon: MousePointerClick,
-      accent: "gold" as const,
-      inverse: true,
-    },
-    {
-      label: "Avg. engagement",
-      value: duration(current.averageEngagementSeconds),
-      detail: "Foreground time per active visitor",
-      current: current.averageEngagementSeconds,
-      previous: previous.averageEngagementSeconds,
-      icon: Clock3,
-      accent: "blue" as const,
-    },
-    {
-      label: "GA4 leads",
-      value: numberFormatter.format(current.leads),
-      detail: "Successful generate_lead events",
-      current: current.leads,
-      previous: previous.leads,
-      icon: Target,
-      accent: "teal" as const,
-    },
-    {
-      label: "Visit-to-lead rate",
-      value: percent(current.leadRate),
-      detail: "GA4 leads divided by sessions",
-      current: current.leadRate,
-      previous: previous.leadRate,
-      icon: TrendingUp,
-      accent: "brand" as const,
-    },
-  ];
-}
-
 async function getAnalytics(url: string) {
   const response = await fetch(url, { cache: "no-store" });
   const body = (await response.json().catch(() => null)) as
@@ -723,62 +531,42 @@ export default function WebsiteAnalyticsClient() {
   }
 
 
-  const metrics = snapshot
-    ? summaryMetrics(snapshot.summary, snapshot.previousSummary)
-    : [];
+  function exportCsv() {
+    if (!snapshot) return;
+    const cell = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
+    const lines = [
+      "Pages",
+      ["Title", "Path", "Views", "People", "Avg engagement (s)"].map(cell).join(","),
+      ...snapshot.pages.map((page) => [page.title, page.path, page.pageViews, page.activeUsers, Math.round(page.averageEngagementSeconds)].map(cell).join(",")),
+      "",
+      "Sources",
+      ["Source / medium", "Campaign", "Channel", "Visits", "People", "Engagement rate", "Leads"].map(cell).join(","),
+      ...snapshot.sources.map((src) => [src.sourceMedium, src.campaign, src.channel, src.sessions, src.activeUsers, src.engagementRate.toFixed(3), src.leads].map(cell).join(",")),
+    ];
+    const anchor = document.createElement("a");
+    anchor.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
+    anchor.download = `website-analytics-${rangeFrom}-to-${rangeTo}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(anchor.href);
+  }
+
   const empty = snapshot?.summary.sessions === 0;
   const configurationRequired = error?.code === "GA4_NOT_CONFIGURED";
+  const rangeText = range ? formatRangeLabel(range.from, range.to) : "";
 
   return (
-    <div className="space-y-5">
-            <section
-        className="relative z-30 flex flex-col gap-3 rounded-2xl border px-4 py-3 sm:px-5 xl:flex-row xl:items-center xl:justify-between"
-        style={{
-          borderColor: "var(--border-subtle)",
-          background: "var(--surface-1)",
-          boxShadow: "var(--shadow-soft)",
-        }}
-      >
-        <div className="flex min-w-0 items-center gap-3">
-          <span
-            className="relative grid size-10 shrink-0 place-items-center rounded-xl"
-            style={{ color: snapshot ? "var(--success-text)" : "var(--brand-primary-strong)", background: snapshot ? "var(--success-bg)" : "var(--brand-primary-soft)" }}
-          >
-            <Activity size={18} />
-            {snapshot && <span className="absolute right-0 top-0 size-2.5 rounded-full border-2 border-white bg-emerald-500" />}
-          </span>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="truncate text-sm font-bold" style={{ color: "var(--text-primary)" }}>Harmony Med Spa FL</p>
-              <span className="rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wider" style={{ color: snapshot ? "var(--success-text)" : "var(--text-muted)", background: snapshot ? "var(--success-bg)" : "var(--surface-2)" }}>
-                {snapshot ? "GA4 connected" : "Connecting"}
-              </span>
-            </div>
-            <p className="mt-0.5 truncate text-[10px]" style={{ color: "var(--text-muted)" }}>
-              {snapshot
-                ? `Property ${snapshot.propertyId} · Updated ${new Date(snapshot.fetchedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} · Auto-refreshes every minute`
-                : "Realtime and historical website reporting"}
-            </p>
-            {snapshot && (
-              <p className="mt-0.5 truncate text-[10px] font-semibold" style={{ color: "var(--text-muted)" }}>
-                {formatRangeLabel(snapshot.dateRange.current.start, snapshot.dateRange.current.end)} · vs {formatRangeLabel(snapshot.dateRange.previous.start, snapshot.dateRange.previous.end)}
-              </p>
-            )}
-            {!rangeResult.ok && (
-              <p role="alert" className="mt-0.5 text-[10px] font-semibold" style={{ color: "var(--danger-text, #b42318)" }}>
-                {rangeResult.error} Showing the last 30 days instead.
-              </p>
-            )}
-          </div>
+    <div className={w.page}>
+      <header className={w.header}>
+        <div className="min-w-0">
+          <p className={w.eyebrowTop}>Website pulse · {rangeText || "last 30 days"}</p>
+          <h1 className={w.title}>Website <em>traffic</em></h1>
+          {!rangeResult.ok ? <p role="alert" className={w.rangeError}>{rangeResult.error} Showing the last 30 days instead.</p> : null}
         </div>
-
         {configurationRequired ? (
-          <div className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold" style={{ color: "var(--warning-text)", background: "var(--warning-bg)" }}>
-            <LockKeyhole size={14} />
-            Analytics connection required
-          </div>
+          <span className={w.lockNote}><LockKeyhole size={14} aria-hidden="true" /> Analytics connection required</span>
         ) : (
-          <div className="flex w-full flex-col gap-2 sm:flex-row xl:w-auto">
+          <div className={w.actions}>
+            {snapshot ? <span className={w.through}>Through {new Date(snapshot.fetchedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} · updates every minute</span> : null}
             <DateRangeFilter
               size="lg"
               value={rangeSelection}
@@ -787,271 +575,33 @@ export default function WebsiteAnalyticsClient() {
               maxDays={ANALYTICS_MAX_DAYS}
               label="Website Analytics date range"
             />
-            <button onClick={() => void load(true)} disabled={refreshing || loading} className="flex min-h-11 items-center justify-center gap-2 rounded-xl border px-4 text-xs font-bold disabled:opacity-50" style={{ borderColor: "var(--border-subtle)", background: "var(--surface-1)" }}>
-              {refreshing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+            <button type="button" className={w.ghost} onClick={() => void load(true)} disabled={refreshing || loading}>
+              {refreshing ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
               Refresh
             </button>
+            <button type="button" className={w.ghost} onClick={exportCsv} disabled={!snapshot}>Export CSV</button>
+            <a className={w.ghost} href="https://analytics.google.com/" target="_blank" rel="noreferrer">Open GA4 <ExternalLink size={13} aria-hidden="true" /></a>
           </div>
         )}
-      </section>
+      </header>
 
       {error?.code === "GA4_NOT_CONFIGURED" ? (
         <SetupState error={error} />
       ) : error && !snapshot ? (
-        <section
-          className="flex gap-3 rounded-2xl border p-5"
-          style={{ color: "var(--danger-text)", background: "var(--danger-bg)", borderColor: "var(--danger-border)" }}
-        >
-          <AlertTriangle size={20} className="mt-0.5 shrink-0" />
+        <section className={w.errorBox} role="alert">
+          <AlertTriangle size={20} aria-hidden="true" />
           <div>
-            <h2 className="font-bold">Website Analytics could not load</h2>
-            <p className="mt-1 max-w-3xl text-sm leading-6">{error.message}</p>
-            <button
-              onClick={() => void load()}
-              className="mt-3 min-h-11 rounded-xl border px-4 text-xs font-bold"
-              style={{ borderColor: "var(--danger-border)" }}
-            >
-              Try again
-            </button>
+            <h2>Website Analytics could not load</h2>
+            <p>{error.message}</p>
+            <button type="button" className={w.ghost} onClick={() => void load()}>Try again</button>
           </div>
         </section>
       ) : loading && !snapshot ? (
         <AnalyticsSkeleton />
       ) : snapshot ? (
         <>
-          {error && (
-            <div
-              className="flex gap-3 rounded-2xl border p-4 text-sm"
-              style={{ color: "var(--warning-text)", background: "var(--warning-bg)", borderColor: "var(--warning-border)" }}
-            >
-              <AlertTriangle size={17} className="mt-0.5 shrink-0" />
-              <p>Refresh failed; showing the last loaded GA4 snapshot. {error.message}</p>
-            </div>
-          )}
-          {empty ? (
-            <EmptyState hostname={hostname} realtime={snapshot.realtime} />
-          ) : (
-            <>
-              <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-                {metrics.map((metric) => (
-                  <MetricCard key={metric.label} {...metric} />
-                ))}
-              </section>
-
-              <section className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(320px,.8fr)]">
-                <Panel
-                  eyebrow="Performance over time"
-                  title="Traffic and lead trend"
-                  description="Daily visitors, sessions, and successful GA4 lead events."
-                >
-                  <div className="mb-3 flex flex-wrap gap-4 text-[11px] font-semibold" style={{ color: "var(--text-muted)" }}>
-                    {[
-                      ["Visitors", "var(--chart-leads)"],
-                      ["Sessions", "var(--chart-visits)"],
-                      ["Leads", "var(--chart-booked)"],
-                    ].map(([label, color]) => (
-                      <span key={label} className="flex items-center gap-2">
-                        <span className="size-2 rounded-full" style={{ background: color }} />
-                        {label}
-                      </span>
-                    ))}
-                  </div>
-                  <WebsiteTrafficChart data={snapshot.trend} />
-                </Panel>
-
-                <Panel
-                  eyebrow="Website"
-                  title="Harmony Med Spa FL"
-                  description="GA4 traffic recorded for www.harmonymedspafl.com."
-                >
-                  <div className="space-y-3">
-                    {snapshot.sites.length === 0 ? (
-                      <p className="text-sm" style={{ color: "var(--text-muted)" }}>No hostnames reported in this range.</p>
-                    ) : (
-                      snapshot.sites.map((site) => (
-                        <article
-                          key={`${site.hostName}:${site.streamId}`}
-                          className="w-full rounded-xl border p-3 text-left"
-                          style={{ borderColor: "var(--border-subtle)", background: "var(--surface-2)" }}
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <p className="truncate text-xs font-bold" style={{ color: "var(--text-primary)" }}>{site.hostName}</p>
-                              <p className="mt-1 truncate text-[10px]" style={{ color: "var(--text-muted)" }}>{site.streamName}{site.streamId ? ` · Stream ${site.streamId}` : ""}</p>
-                            </div>
-                            <span className="text-xs font-bold tabular-nums" style={{ color: "var(--brand-primary-strong)" }}>{percent(site.share, 0)}</span>
-                          </div>
-                          <div className="mt-3 h-1.5 overflow-hidden rounded-full" style={{ background: "var(--border-subtle)" }}>
-                            <div className="h-full rounded-full" style={{ width: `${Math.min(100, site.share * 100)}%`, background: "var(--brand-primary)" }} />
-                          </div>
-                          <div className="mt-3 grid grid-cols-3 gap-2 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                            <span><b className="block text-xs tabular-nums" style={{ color: "var(--text-primary)" }}>{numberFormatter.format(site.activeUsers)}</b>Visitors</span>
-                            <span><b className="block text-xs tabular-nums" style={{ color: "var(--text-primary)" }}>{numberFormatter.format(site.sessions)}</b>Sessions</span>
-                            <span><b className="block text-xs tabular-nums" style={{ color: "var(--text-primary)" }}>{numberFormatter.format(site.pageViews)}</b>Views</span>
-                          </div>
-                        </article>
-                      ))
-                    )}
-                  </div>
-                </Panel>
-              </section>
-
-              <section className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(360px,.85fr)]">
-                <Panel
-                  eyebrow="Acquisition"
-                  title="Where visitors come from"
-                  description="Session source, campaign, engagement, and GA4 leads."
-                >
-                  <WebsiteSourceChart sources={snapshot.sources} />
-                </Panel>
-                <Panel
-                  eyebrow="Audience technology"
-                  title="Device mix"
-                  description="Sessions and visitors by desktop, mobile, and tablet."
-                >
-                  <div className="space-y-4">
-                    {snapshot.devices.map((device) => (
-                      <div key={device.device}>
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-2 text-sm font-bold capitalize" style={{ color: "var(--text-primary)" }}>
-                            <span className="grid size-8 place-items-center rounded-lg" style={{ color: "var(--brand-primary)", background: "var(--brand-primary-soft)" }}>
-                              <DeviceIcon device={device.device} />
-                            </span>
-                            {device.device}
-                          </div>
-                          <div className="text-right">
-                            <p className="text-sm font-bold tabular-nums" style={{ color: "var(--text-primary)" }}>{numberFormatter.format(device.sessions)} sessions</p>
-                            <p className="text-[10px]" style={{ color: "var(--text-muted)" }}>{numberFormatter.format(device.activeUsers)} visitors</p>
-                          </div>
-                        </div>
-                        <div className="mt-2 flex items-center gap-3">
-                          <div className="h-2 flex-1 overflow-hidden rounded-full" style={{ background: "var(--border-subtle)" }}>
-                            <div className="h-full rounded-full" style={{ width: `${Math.min(100, device.share * 100)}%`, background: "var(--healthy)" }} />
-                          </div>
-                          <span className="w-10 text-right text-xs font-bold tabular-nums" style={{ color: "var(--success-text)" }}>{percent(device.share, 0)}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </Panel>
-              </section>
-
-              <Panel
-                eyebrow="Content performance"
-                title="Top pages"
-                description="Page views, visitors, and average engagement time for the selected website and range."
-              >
-                <div className="space-y-3 md:hidden">
-                  {snapshot.pages.map((page) => (
-                    <article key={`${page.hostName}:${page.path}:${page.title}`} className="rounded-xl border p-3" style={{ borderColor: "var(--border-subtle)", background: "var(--surface-2)" }}>
-                      <p className="text-xs font-bold" style={{ color: "var(--text-primary)" }}>{page.title}</p>
-                      <p className="mt-1 break-all text-[10px]" style={{ color: "var(--text-muted)" }}>{page.hostName}{page.path}</p>
-                      <div className="mt-3 grid grid-cols-3 gap-2 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                        <span><b className="block text-sm tabular-nums" style={{ color: "var(--text-primary)" }}>{numberFormatter.format(page.pageViews)}</b>Views</span>
-                        <span><b className="block text-sm tabular-nums" style={{ color: "var(--text-primary)" }}>{numberFormatter.format(page.activeUsers)}</b>Visitors</span>
-                        <span><b className="block text-sm tabular-nums" style={{ color: "var(--text-primary)" }}>{duration(page.averageEngagementSeconds)}</b>Engagement</span>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-                <StackedTable stackBelow={700} className="hidden md:block">
-                  <table className="w-full border-collapse text-left text-xs">
-                    <thead>
-                      <tr style={{ color: "var(--text-muted)", borderBottom: "1px solid var(--border-subtle)" }}>
-                        <th className="pb-3 pr-4 font-bold uppercase tracking-wider">Page</th>
-                        <th className="pb-3 pr-4 text-right font-bold uppercase tracking-wider">Views</th>
-                        <th className="pb-3 pr-4 text-right font-bold uppercase tracking-wider">Visitors</th>
-                        <th className="pb-3 text-right font-bold uppercase tracking-wider">Avg. engagement</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {snapshot.pages.map((page) => (
-                        <tr key={`${page.hostName}:${page.path}:${page.title}`} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-                          <td className="py-3 pr-4">
-                            <p className="font-bold" style={{ color: "var(--text-primary)" }}>{page.title}</p>
-                            <p className="mt-1 max-w-xl truncate" style={{ color: "var(--text-muted)" }}>{page.hostName}{page.path}</p>
-                          </td>
-                          <td className="py-3 pr-4 text-right font-bold tabular-nums">{numberFormatter.format(page.pageViews)}</td>
-                          <td className="py-3 pr-4 text-right tabular-nums">{numberFormatter.format(page.activeUsers)}</td>
-                          <td className="py-3 text-right tabular-nums">{duration(page.averageEngagementSeconds)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </StackedTable>
-              </Panel>
-
-              <Panel
-                eyebrow="Acquisition ledger"
-                title="Traffic sources and campaigns"
-                description="Use this table to isolate paid search, organic, direct, social, email, and individual UTM campaigns."
-                action={
-                  <a
-                    href="https://analytics.google.com/"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border px-3 text-xs font-bold"
-                    style={{ borderColor: "var(--border-subtle)", color: "var(--brand-primary-strong)" }}
-                  >
-                    Open GA4 <ExternalLink size={13} />
-                  </a>
-                }
-              >
-                <div className="space-y-3 md:hidden">
-                  {snapshot.sources.map((source) => (
-                    <article key={`${source.sourceMedium}:${source.campaign}:${source.channel}`} className="rounded-xl border p-3" style={{ borderColor: "var(--border-subtle)", background: "var(--surface-2)" }}>
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-bold" style={{ color: "var(--text-primary)" }}>{source.sourceMedium}</p>
-                          <p className="mt-1 truncate text-[10px]" style={{ color: "var(--text-muted)" }}>{source.campaign} · {source.channel}</p>
-                        </div>
-                        <span className="rounded-full px-2 py-1 text-[10px] font-bold" style={{ color: "var(--brand-primary-strong)", background: "var(--brand-primary-soft)" }}>{numberFormatter.format(source.sessions)} sessions</span>
-                      </div>
-                      <div className="mt-3 grid grid-cols-3 gap-2 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                        <span><b className="block text-sm tabular-nums" style={{ color: "var(--text-primary)" }}>{numberFormatter.format(source.activeUsers)}</b>Visitors</span>
-                        <span><b className="block text-sm tabular-nums" style={{ color: "var(--text-primary)" }}>{percent(source.engagementRate)}</b>Engagement</span>
-                        <span><b className="block text-sm tabular-nums" style={{ color: "var(--text-primary)" }}>{numberFormatter.format(source.leads)}</b>Leads</span>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-                <StackedTable stackBelow={900} className="hidden md:block">
-                  <table className="w-full border-collapse text-left text-xs">
-                    <thead>
-                      <tr style={{ color: "var(--text-muted)", borderBottom: "1px solid var(--border-subtle)" }}>
-                        {[
-                          ["Source / medium", "left"],
-                          ["Campaign", "left"],
-                          ["Channel", "left"],
-                          ["Sessions", "right"],
-                          ["Visitors", "right"],
-                          ["Engagement", "right"],
-                          ["Leads", "right"],
-                          ["Lead rate", "right"],
-                        ].map(([label, align]) => (
-                          <th key={label} className={`pb-3 pr-4 font-bold uppercase tracking-wider ${align === "right" ? "text-right" : ""}`}>{label}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {snapshot.sources.map((source) => (
-                        <tr key={`${source.sourceMedium}:${source.campaign}:${source.channel}`} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-                          <td className="py-3 pr-4 font-bold" style={{ color: "var(--text-primary)" }}>{source.sourceMedium}</td>
-                          <td className="max-w-52 truncate py-3 pr-4" style={{ color: "var(--text-muted)" }}>{source.campaign}</td>
-                          <td className="py-3 pr-4">{source.channel}</td>
-                          <td className="py-3 pr-4 text-right font-bold tabular-nums">{numberFormatter.format(source.sessions)}</td>
-                          <td className="py-3 pr-4 text-right tabular-nums">{numberFormatter.format(source.activeUsers)}</td>
-                          <td className="py-3 pr-4 text-right tabular-nums">{percent(source.engagementRate)}</td>
-                          <td className="py-3 pr-4 text-right font-bold tabular-nums">{numberFormatter.format(source.leads)}</td>
-                          <td className="py-3 pr-4 text-right tabular-nums">{percent(source.leadRate)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </StackedTable>
-              </Panel>
-            </>
-          )}
+          {error ? <p className={w.warnBox} role="status"><AlertTriangle size={16} aria-hidden="true" /> Refresh failed; showing the last loaded GA4 numbers. {error.message}</p> : null}
+          {empty ? <EmptyState hostname={hostname} realtime={snapshot.realtime} /> : <WebsiteAnalyticsReport snapshot={snapshot} />}
         </>
       ) : null}
     </div>

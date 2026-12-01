@@ -6,7 +6,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
-  ArrowLeft,
   BadgeCheck,
   ChevronRight,
   Copy,
@@ -18,16 +17,17 @@ import {
   RefreshCw,
   Smartphone,
 } from "lucide-react";
-import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import dynamic from "next/dynamic";
 import { fetchWorkspaceSnapshot } from "../GoogleAdsAnalyticsClient";
+
+// Charts load on demand so the detail page's first paint doesn't wait for recharts.
+const PerformanceLineChart = dynamic(() => import("./PerformanceLineChart"), {
+  ssr: false,
+  loading: () => <div className="h-full w-full" aria-hidden="true" />,
+});
+import h from "@/components/campaigns/workspace/campaign-head.module.css";
+import gt from "./ads-tables.module.css";
+import dt from "./ads-detail.module.css";
 import { ADS_DATE_PRESETS, ADS_MAX_DAYS, adsSelection, resolveAdsRange } from "@/lib/google/ads-range";
 import DateRangeFilter from "@/components/ui/DateRangeFilter";
 import { dateRangeParams, formatRangeLabel, type DateRangeInput } from "@/lib/date-range";
@@ -133,14 +133,14 @@ function canonicalStatusTone(value?: string) {
 }
 
 function Status({ value }: { value?: string }) {
+  if (!value) return null;
   const tone = canonicalStatusTone(value);
+  const key = tone[0].includes("danger") ? "bad" : tone[0].includes("success") ? "ok" : tone[0].includes("warning") ? "warn" : "muted";
+  const upper = value.toUpperCase();
   return (
-    <span
-      className="inline-flex min-h-7 items-center gap-1.5 rounded-full border px-2.5 text-[10px] font-bold uppercase tracking-wider"
-      style={{ color: tone[0], background: tone[1], borderColor: tone[2] }}
-    >
-      <span className="size-1.5 rounded-full" style={{ background: tone[0] }} />
-      {labelize(value)}
+    <span className={gt.status} data-tone={key}>
+      <i aria-hidden="true" />
+      {upper === "ENABLED" ? "Running" : /[a-z]/.test(value) ? value : labelize(value)}
     </span>
   );
 }
@@ -155,9 +155,9 @@ function Resource({ value }: { value?: string }) {
         setCopied(true);
         window.setTimeout(() => setCopied(false), 1000);
       }}
-      className="inline-flex max-w-full items-center gap-2 font-mono text-[11px]"
-      style={{ color: "var(--text-muted)" }}
-      title={value}
+      type="button"
+      className={dt.resource}
+      title={`Copy ${value}`}
     >
       <span className="truncate">{value}</span>
       <Copy size={12} />
@@ -167,24 +167,12 @@ function Resource({ value }: { value?: string }) {
 }
 
 function Missing({ text, inline = false }: { text: string; inline?: boolean }) {
-  if (inline)
-    return (
-      <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-        {text}
-      </span>
-    );
+  if (inline) return <span className={dt.muted}>{text}</span>;
   return (
-    <div
-      className="rounded-xl border p-3 text-sm leading-6"
-      style={{
-        color: "var(--text-muted)",
-        background: "var(--neutral-bg)",
-        borderColor: "var(--neutral-border)",
-      }}
-    >
-      <FileSearch size={15} className="mr-2 inline" />
+    <p className={dt.missing}>
+      <FileSearch size={15} aria-hidden="true" />
       {text}
-    </div>
+    </p>
   );
 }
 
@@ -195,11 +183,7 @@ function DetailSkeleton() {
       aria-label="Loading entity details"
     >
       <div
-        className="rounded-2xl border p-5"
-        style={{
-          background: "var(--surface-1)",
-          borderColor: "var(--border-subtle)",
-        }}
+        className={dt.panel}
       >
         <div
           className="h-4 w-40 rounded"
@@ -237,39 +221,6 @@ function DetailSkeleton() {
   );
 }
 
-function Metric({
-  label,
-  value,
-  note,
-}: {
-  label: string;
-  value: string;
-  note?: string;
-}) {
-  return (
-    <div
-      className="rounded-2xl border p-4"
-      style={{
-        background: "var(--surface-1)",
-        borderColor: "var(--border-subtle)",
-      }}
-    >
-      <p
-        className="text-[11px] font-bold uppercase tracking-[.11em]"
-        style={{ color: "var(--text-muted)" }}
-      >
-        {label}
-      </p>
-      <p className="mt-2 text-xl font-bold tracking-tight">{value}</p>
-      {note && (
-        <p className="mt-1 text-[11px]" style={{ color: "var(--text-muted)" }}>
-          {note}
-        </p>
-      )}
-    </div>
-  );
-}
-
 function MetricGrid({
   value,
 }: {
@@ -277,36 +228,26 @@ function MetricGrid({
 }) {
   const conversionAvailable = value.conversionValueAvailable !== false;
   const avgCpc = value.avgCpc || (value.clicks ? value.cost / value.clicks : 0);
-  const cpa =
-    value.cpa || (value.conversions ? value.cost / value.conversions : 0);
+  const cpa = value.cpa || (value.conversions ? value.cost / value.conversions : 0);
+  const cells: Array<{ label: string; value: string; sub: string; ok?: boolean }> = [
+    { label: "Spend", value: money(value.cost), sub: `${count(value.impressions)} impressions` },
+    { label: "Clicks", value: count(value.clicks), sub: value.impressions ? `${pct((value.clicks / value.impressions) * 100)} CTR · ${value.clicks ? money(avgCpc) : "—"} a click` : "No impressions" },
+    { label: "Conversions", value: count(value.conversions), sub: value.conversions ? `${pct(value.clicks ? (value.conversions / value.clicks) * 100 : 0)} of clicks` : "None in this range", ok: value.conversions > 0 },
+    { label: "Cost per conversion", value: value.conversions ? money(cpa) : "—", sub: value.conversions ? "spend ÷ conversions" : "needs a conversion" },
+    conversionAvailable
+      ? { label: "Return", value: value.cost ? `${(value.conversionValue / value.cost).toFixed(2)}×` : "—", sub: `${money(value.conversionValue)} conversion value` }
+      : { label: "Impressions", value: count(value.impressions), sub: "times shown" },
+  ];
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
-      <Metric label="Spend" value={money(value.cost)} />
-      <Metric label="Impressions" value={count(value.impressions)} />
-      <Metric label="Clicks" value={count(value.clicks)} />
-      <Metric
-        label="CTR"
-        value={
-          value.impressions
-            ? pct((value.clicks / value.impressions) * 100)
-            : "—"
-        }
-      />
-      <Metric label="Average CPC" value={value.clicks ? money(avgCpc) : "—"} />
-      <Metric label="Conversions" value={count(value.conversions)} />
-      <Metric label="CPA" value={value.conversions ? money(cpa) : "—"} />
-      {conversionAvailable && (
-        <Metric
-          label="ROAS"
-          value={
-            value.cost
-              ? `${(value.conversionValue / value.cost).toFixed(2)}x`
-              : "—"
-          }
-          note={`${money(value.conversionValue)} conversion value`}
-        />
-      )}
-    </div>
+    <section className={h.strip} aria-label="Performance numbers" style={{ marginTop: 0 }}>
+      {cells.map((cell) => (
+        <div key={cell.label} className={h.cell}>
+          <span className={h.kicker}>{cell.label}</span>
+          <b className={`${h.big} ${cell.ok ? h.ok : ""}`}>{cell.value}</b>
+          <span className={h.sub}>{cell.sub}</span>
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -361,11 +302,7 @@ function Breadcrumbs({ selected }: { selected: SelectedEntity }) {
   if (selected.kind === "campaign")
     crumbs.push({ label: selected.value.campaignName });
   return (
-    <nav
-      aria-label="Breadcrumb"
-      className="flex flex-wrap items-center gap-1.5 text-xs"
-      style={{ color: "var(--text-muted)" }}
-    >
+    <nav aria-label="Breadcrumb" className={dt.crumbs}>
       {crumbs.map((crumb, index) => (
         <span
           key={`${crumb.label}-${index}`}
@@ -373,7 +310,7 @@ function Breadcrumbs({ selected }: { selected: SelectedEntity }) {
         >
           {index > 0 && <ChevronRight size={12} />}
           {crumb.href ? (
-            <RangeLink href={crumb.href} className="font-semibold hover:underline">
+            <RangeLink href={crumb.href}>
               {crumb.label}
             </RangeLink>
           ) : (
@@ -406,6 +343,8 @@ function entityStatus(selected: SelectedEntity) {
           : selected.value.status;
 }
 
+const KIND_LABEL: Record<EntityKind, string> = { campaign: "Campaign", "ad-group": "Ad group", ad: "Ad", keyword: "Keyword" };
+
 function DetailHeader({
   selected,
   rangeLabel,
@@ -420,95 +359,41 @@ function DetailHeader({
   refreshing: boolean;
 }) {
   const value = selected.value;
-  const resource =
-    value.resourceName ||
-    (selected.kind === "ad" ? selected.value.adGroupAdResourceName : undefined);
-  const synchronizedAt =
-    ("lastSynced" in value && value.lastSynced) ||
-    ("pulledAt" in value && value.pulledAt);
+  const resource = value.resourceName || (selected.kind === "ad" ? selected.value.adGroupAdResourceName : undefined);
+  const synchronizedAt = ("lastSynced" in value && value.lastSynced) || ("pulledAt" in value && value.pulledAt);
+  const status = entityStatus(selected);
+  const running = (status || "").toUpperCase() === "ENABLED";
+  const parent = selected.kind === "campaign" ? labelize(selected.value.channelType)
+    : selected.kind === "ad-group" ? selected.value.campaignName
+      : [value.campaignName, "adGroupName" in value ? value.adGroupName : ""].filter(Boolean).join(" · ");
   return (
-    <header
-      className="sticky top-0 z-20 -mx-4 border-b px-4 py-4 backdrop-blur-xl sm:-mx-6 sm:px-6"
-      style={{
-        background: "color-mix(in srgb, var(--background) 94%, transparent)",
-        borderColor: "var(--border-subtle)",
-      }}
-    >
+    <header className={dt.header}>
       <Breadcrumbs selected={selected} />
-      <div className="mt-4 flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+      <div className={h.head}>
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <Status value={entityStatus(selected)} />
-            {selected.kind === "ad" && (
-              <>
-                <Status value={selected.value.approvalStatus} />
-                <Status value={selected.value.reviewStatus} />
-              </>
-            )}
-          </div>
-          <h1 className="mt-2 break-words text-2xl font-bold tracking-tight sm:text-3xl">
-            {entityName(selected)}
+          <p className={h.eyebrow}>Google Ads · {KIND_LABEL[selected.kind]}</p>
+          <h1 className={h.title}>
+            <span className={dt.titleText}>{entityName(selected)}</span>
+            <span className={h.state} data-running={running || undefined}><i aria-hidden="true" />{running ? "Running" : status ? labelize(status) : "Unknown"}</span>
           </h1>
-          <div className="mt-2">
+          {parent ? <p className={h.lead}>{parent}</p> : null}
+          {selected.kind === "ad" && (selected.value.approvalStatus || selected.value.reviewStatus) ? (
+            <p className={dt.statusLine}><Status value={selected.value.approvalStatus} /><Status value={selected.value.reviewStatus} /></p>
+          ) : null}
+          <p className={dt.meta}>
+            <span>ID {entityId(selected)}</span>
+            <span>{rangeLabel}</span>
+            {synchronizedAt ? <span>Last import {new Date(String(synchronizedAt)).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span> : null}
             <Resource value={resource} />
-          </div>
+          </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className={h.headActions}>
           {rangeControl}
-          <RangeLink
-            href={
-              selected.kind === "campaign"
-                ? "/google-ads-analytics/campaigns"
-                : selected.kind === "ad-group"
-                  ? "/google-ads-analytics/ad-groups"
-                  : selected.kind === "ad"
-                    ? "/google-ads-analytics/ads"
-                    : "/google-ads-analytics/keywords"
-            }
-            className="flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-bold"
-            style={{
-              borderColor: "var(--border-subtle)",
-              background: "var(--surface-1)",
-            }}
-          >
-            <ArrowLeft size={14} />
-            Back to list
-          </RangeLink>
-          <button
-            onClick={onRefresh}
-            disabled={refreshing}
-            className="flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-bold disabled:opacity-50"
-            style={{
-              borderColor: "var(--border-subtle)",
-              background: "var(--surface-1)",
-            }}
-          >
-            {refreshing ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : (
-              <RefreshCw size={14} />
-            )}
-            Refresh entity
+          <button type="button" className={h.ghost} onClick={onRefresh} disabled={refreshing}>
+            {refreshing ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
+            Refresh
           </button>
         </div>
-      </div>
-      <div
-        className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px]"
-        style={{ color: "var(--text-muted)" }}
-      >
-        <span>
-          ID:{" "}
-          <strong style={{ color: "var(--text-secondary)" }}>
-            {entityId(selected)}
-          </strong>
-        </span>
-        <span>Range: {rangeLabel}</span>
-        {synchronizedAt && (
-          <span>
-            Last synchronized:{" "}
-            {new Date(String(synchronizedAt)).toLocaleString()}
-          </span>
-        )}
       </div>
     </header>
   );
@@ -523,26 +408,9 @@ const DETAIL_TABS: Record<EntityKind, string[]> = {
 
 function DetailTabs({ tabs, active }: { tabs: string[]; active: string }) {
   return (
-    <nav
-      className="google-ads-tabs flex flex-wrap gap-1 border-b py-2"
-      style={{ borderColor: "var(--border-subtle)" }}
-    >
+    <nav className={h.tabs} aria-label="Detail sections" style={{ marginBottom: 0 }}>
       {tabs.map((tab) => (
-        <RangeLink
-          key={tab}
-          href={`?view=${tab}`}
-          scroll={false}
-          aria-current={active === tab ? "page" : undefined}
-          className="min-h-11 shrink-0 rounded-xl px-3 py-2 text-xs font-bold"
-          style={{
-            color:
-              active === tab
-                ? "var(--brand-primary-strong)"
-                : "var(--text-muted)",
-            background:
-              active === tab ? "var(--brand-primary-soft)" : "transparent",
-          }}
-        >
+        <RangeLink key={tab} href={`?view=${tab}`} scroll={false} className={h.tab} aria-current={active === tab ? "page" : undefined}>
           {labelize(tab)}
         </RangeLink>
       ))}
@@ -557,75 +425,20 @@ function PerformanceChart({ history }: { history: HistoryPoint[] }) {
     );
   return (
     <section
-      className="rounded-2xl border p-4 sm:p-5"
-      style={{
-        background: "var(--surface-1)",
-        borderColor: "var(--border-subtle)",
-      }}
+      className={dt.panel}
     >
       <div>
-        <h2 className="font-bold">Performance over time</h2>
-        <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>
-          Daily performance snapshots aggregated by date.
-        </p>
+        <h2 className={dt.panelTitle}>Performance over time</h2>
+        <p className={dt.panelText}>Daily spend (gold), clicks (teal) and conversions for this range.</p>
       </div>
       <div className="mt-4 h-72">
-        <ResponsiveContainer
-          width="100%"
-          height="100%"
-          minWidth={0}
-          minHeight={0}
-        >
-          <LineChart data={history} margin={{ left: -15, right: 10, top: 8 }}>
-            <CartesianGrid vertical={false} strokeDasharray="3 3" />
-            <XAxis dataKey="date" tick={{ fontSize: 10 }} />
-            <YAxis
-              yAxisId="spend"
-              tick={{ fontSize: 10 }}
-              tickFormatter={(value) => `$${Number(value).toFixed(0)}`}
-            />
-            <YAxis
-              yAxisId="clicks"
-              orientation="right"
-              tick={{ fontSize: 10 }}
-            />
-            <Tooltip
-              contentStyle={{
-                background: "var(--chart-tooltip)",
-                borderColor: "var(--border-subtle)",
-                borderRadius: 12,
-              }}
-              formatter={(value, name) => [
-                name === "cost" ? money(Number(value)) : count(Number(value)),
-                name === "cost" ? "Spend" : labelize(String(name)),
-              ]}
-            />
-            <Line
-              yAxisId="spend"
-              type="monotone"
-              dataKey="cost"
-              stroke="var(--chart-1)"
-              strokeWidth={2.5}
-              dot={false}
-            />
-            <Line
-              yAxisId="clicks"
-              type="monotone"
-              dataKey="clicks"
-              stroke="var(--chart-2)"
-              strokeWidth={2}
-              dot={false}
-            />
-            <Line
-              yAxisId="clicks"
-              type="monotone"
-              dataKey="conversions"
-              stroke="var(--chart-3)"
-              strokeWidth={2}
-              dot={false}
-            />
-          </LineChart>
-        </ResponsiveContainer>
+        <PerformanceLineChart
+          history={history}
+          format={(value, name) => [
+            name === "cost" ? money(value) : count(value),
+            name === "cost" ? "Spend" : labelize(name),
+          ]}
+        />
       </div>
     </section>
   );
@@ -693,26 +506,14 @@ function IdentityGrid({ selected }: { selected: SelectedEntity }) {
   if (!rows.length) return null;
   return (
     <section
-      className="rounded-2xl border p-4 sm:p-5"
-      style={{
-        background: "var(--surface-1)",
-        borderColor: "var(--border-subtle)",
-      }}
+      className={dt.panel}
     >
-      <h2 className="font-bold">Entity configuration</h2>
-      <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <h2 className={dt.panelTitle}>Setup</h2>
+      <dl className={dt.facts}>
         {rows.map(([label, value]) => (
-          <div key={label}>
-            <p
-              className="text-[9px] font-bold uppercase tracking-wider"
-              style={{ color: "var(--text-muted)" }}
-            >
-              {label}
-            </p>
-            <p className="mt-1 break-words text-sm font-bold">{value}</p>
-          </div>
+          <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
         ))}
-      </div>
+      </dl>
     </section>
   );
 }
@@ -727,56 +528,31 @@ function InventoryList({
   if (!items.length) return null;
   return (
     <section
-      className="rounded-2xl border p-4 sm:p-5"
-      style={{
-        background: "var(--surface-1)",
-        borderColor: "var(--border-subtle)",
-      }}
+      className={dt.panel}
     >
       <div className="flex items-center justify-between">
-        <h2 className="font-bold">{title}</h2>
-        <span
-          className="rounded-full px-2 py-1 text-xs font-bold"
-          style={{ background: "var(--neutral-bg)" }}
-        >
-          {items.length} unique
-        </span>
+        <h2 className={dt.panelTitle}>{title}</h2>
+        <span className={dt.count}>{items.length}</span>
       </div>
-      <div
-        className="mt-3 divide-y"
-        style={{ borderColor: "var(--border-subtle)" }}
-      >
+      <div className={dt.list}>
         {items.map((item) => (
           <RangeLink
             key={`${item.kind}-${entityId(item)}`}
             href={entityHref(item)}
-            className="group flex items-center gap-3 py-3"
+            className={dt.row}
           >
-            <span
-              className="grid size-9 shrink-0 place-items-center rounded-xl"
-              style={{
-                background: "var(--background-subtle)",
-                color: "var(--brand-primary-strong)",
-              }}
-            >
+            <span className={dt.rowIcon} aria-hidden="true">
               {item.kind === "ad-group" ? (
                 <Layers3 size={15} />
               ) : (
                 <Activity size={15} />
               )}
             </span>
-            <span className="min-w-0 flex-1">
-              <strong className="block break-words text-sm leading-5">
-                {entityName(item)}
-              </strong>
-              <span
-                className="block break-words text-[11px] leading-4"
-                style={{ color: "var(--text-muted)" }}
-              >
-                {labelize(entityStatus(item))} · ID {entityId(item)}
-              </span>
+            <span className={dt.rowText}>
+              <strong>{entityName(item)}</strong>
+              <span><Status value={entityStatus(item)} /><small>{count(item.value.clicks)} clicks · {money(item.value.cost)}</small></span>
             </span>
-            <ChevronRight size={15} />
+            <ChevronRight size={15} aria-hidden="true" className={dt.rowArrow} />
           </RangeLink>
         ))}
       </div>
@@ -804,15 +580,11 @@ function CreativeView({ ad }: { ad: Creative }) {
   return (
     <div className="space-y-4">
       <section
-        className="rounded-2xl border p-4 sm:p-5"
-        style={{
-          background: "var(--surface-1)",
-          borderColor: "var(--border-subtle)",
-        }}
+        className={dt.panel}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-bold">Search ad preview</h2>
+            <h2 className={dt.panelTitle}>Search ad preview</h2>
             <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>
               Preview uses synchronized RSA assets; Google can combine them
               differently.
@@ -915,13 +687,9 @@ function CreativeView({ ad }: { ad: Creative }) {
       </section>
       {(ad.finalUrl || ad.path1 || ad.path2) && (
         <section
-          className="rounded-2xl border p-4 sm:p-5"
-          style={{
-            background: "var(--surface-1)",
-            borderColor: "var(--border-subtle)",
-          }}
+          className={dt.panel}
         >
-          <h2 className="font-bold">URLs and paths</h2>
+          <h2 className={dt.panelTitle}>URLs and paths</h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <Field label="Final URL" value={ad.finalUrl} link />
             <Field label="Path 1" value={ad.path1} />
@@ -943,14 +711,10 @@ function AssetList({
   if (!items.length) return null;
   return (
     <section
-      className="rounded-2xl border p-4 sm:p-5"
-      style={{
-        background: "var(--surface-1)",
-        borderColor: "var(--border-subtle)",
-      }}
+      className={dt.panel}
     >
       <div className="flex items-center justify-between">
-        <h2 className="font-bold">{title}</h2>
+        <h2 className={dt.panelTitle}>{title}</h2>
         <span className="text-xs" style={{ color: "var(--text-muted)" }}>
           {items.length}
         </span>
@@ -1090,23 +854,16 @@ function KeywordOpportunity({
   const waste = keyword.cost >= 50 && !keyword.conversions;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <section
-        className="rounded-2xl border p-5"
-        style={{
-          color: waste ? "var(--danger-text)" : "var(--success-text)",
-          background: waste ? "var(--danger-bg)" : "var(--success-bg)",
-          borderColor: waste ? "var(--danger-border)" : "var(--success-border)",
-        }}
-      >
+      <section className={dt.panel} data-tone={waste ? "bad" : "ok"}>
         <div className="flex gap-3">
           {waste ? <AlertTriangle size={18} /> : <BadgeCheck size={18} />}
           <div>
-            <h2 className="font-bold">
+            <h2 className={dt.panelTitle} data-tone={waste ? "bad" : "ok"}>
               {waste
                 ? "High spend with zero conversions"
                 : "No waste threshold triggered"}
             </h2>
-            <p className="mt-1 text-sm leading-6">
+            <p className={dt.panelText}>
               {waste
                 ? "Review matched search terms, landing-page alignment, and match type before adding more spend."
                 : "The current selected range does not meet the high-spend, zero-conversion warning rule."}
@@ -1144,11 +901,7 @@ function AdsHistoryList({ ads }: { ads: Creative[] }) {
           <button
             type="button"
             onClick={() => setShowRemoved((value) => !value)}
-            className="min-h-10 rounded-xl border px-4 text-sm font-bold"
-            style={{
-              borderColor: "var(--border-subtle)",
-              background: "var(--surface-1)",
-            }}
+            className={h.ghost}
           >
             {showRemoved
               ? `Back to enabled ads (${enabledAds.length})`
@@ -1272,34 +1025,27 @@ function TabContent({
           items={keywords.map((value) => ({ kind: "keyword", value }))}
         />
         <section
-          className="rounded-2xl border p-5"
-          style={{
-            background: "var(--surface-1)",
-            borderColor: "var(--border-subtle)",
-          }}
+          className={dt.panel}
         >
-          <h2 className="font-bold">Parent relationships</h2>
+          <h2 className={dt.panelTitle}>Parent relationships</h2>
           <div className="mt-3 space-y-2">
             <RangeLink
               href={`/google-ads-analytics/campaigns/${selected.value.campaignId}`}
-              className="block rounded-xl border p-3 text-sm font-bold"
-              style={{ borderColor: "var(--border-subtle)" }}
+              className={dt.row}
             >
               Campaign · {selected.value.campaignName}
             </RangeLink>
             {selected.value.adGroupId && (
               <RangeLink
                 href={`/google-ads-analytics/ad-groups/${selected.value.adGroupId}`}
-                className="block rounded-xl border p-3 text-sm font-bold"
-                style={{ borderColor: "var(--border-subtle)" }}
+                className={dt.row}
               >
                 Ad group · {selected.value.adGroupName}
               </RangeLink>
             )}
             <RangeLink
               href={`/google-ads-analytics/publishing?adId=${selected.value.adId}`}
-              className="block rounded-xl border p-3 text-sm font-bold"
-              style={{ borderColor: "var(--border-subtle)" }}
+              className={dt.row}
             >
               Publishing records
             </RangeLink>
@@ -1486,7 +1232,7 @@ export default function EntityDetailClient({
       </div>
     );
   return (
-    <div className="w-full min-w-0 max-w-full space-y-5 overflow-x-hidden">
+    <div className={`${h.page} ${dt.page}`}>
       <DetailHeader
         selected={selected}
         rangeLabel={range.preset === "custom" || range.preset === "month" ? range.label : `${range.label} (${formatRangeLabel(range.from, range.to)})`}

@@ -104,6 +104,8 @@ export type WebsiteAnalyticsSnapshot = {
   summary: WebsiteAnalyticsSummary;
   previousSummary: WebsiteAnalyticsSummary;
   trend: WebsiteAnalyticsTrendPoint[];
+  /** Same metrics for the comparison period, day by day (may be empty on older cached snapshots). */
+  previousTrend?: WebsiteAnalyticsTrendPoint[];
   sources: WebsiteAnalyticsSource[];
   pages: WebsiteAnalyticsPage[];
   devices: WebsiteAnalyticsDevice[];

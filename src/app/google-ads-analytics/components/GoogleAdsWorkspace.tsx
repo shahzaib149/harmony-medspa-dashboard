@@ -6,43 +6,25 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { resolveAdsRange } from "@/lib/google/ads-range";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
+  ChevronLeft,
+  ChevronRight,
   BadgeCheck,
   BarChart3,
   BrainCircuit,
-  CheckCircle2,
-  ChevronRight,
-  CircleDollarSign,
-  Clock3,
-  Copy,
   Download,
   FileSearch,
   FolderKanban,
-  Gauge,
   KeyRound,
   Layers3,
   Loader2,
-  MousePointerClick,
   RefreshCw,
   Search,
-  ShieldAlert,
   Sparkles,
-  Target,
   Workflow,
 } from "lucide-react";
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import type {
   AdGroup,
   Campaign,
@@ -52,9 +34,12 @@ import type {
   SearchTerm,
   SelectedEntity,
   WorkspaceSnapshot,
-  WorkspaceTotals,
 } from "../workspace-types";
 import StackedTable from "@/components/ui/StackedTable";
+import AdsOverview from "./AdsOverview";
+import h from "@/components/campaigns/workspace/campaign-head.module.css";
+import ao from "./ads.module.css";
+import gt from "./ads-tables.module.css";
 
 const PendingAdsPanel = dynamic(
   () => import("@/app/dashboard/PendingAdsPanel"),
@@ -114,9 +99,8 @@ const labelize = (value?: string) =>
     .replaceAll("_", " ")
     .toLowerCase()
     .replace(/(^|\s)\S/g, (c) => c.toUpperCase());
-const clip = (value: string, length = 32) =>
-  value.length > length ? `${value.slice(0, length - 1)}…` : value;
 
+const shortName = (name: string) => name.replace(/\s*\|\s*/g, " · ");
 const detailHref = (
   kind: "campaigns" | "ad-groups" | "ads" | "keywords",
   id: string,
@@ -153,6 +137,7 @@ function LoadingBlock({
   );
 }
 
+/** Status as a coloured dot and plain words (no capital-letter pill). */
 function StatusBadge({
   value,
   onClick,
@@ -162,170 +147,21 @@ function StatusBadge({
 }) {
   const normalized = (value || "UNKNOWN").toUpperCase();
   const tone =
-    normalized.includes("DISAPPROV") ||
-    normalized.includes("REJECT") ||
-    normalized.includes("FAIL")
-      ? ["var(--danger-text)", "var(--danger-bg)", "var(--danger-border)"]
-      : normalized.includes("ENABLE") ||
-          normalized.includes("APPROVED") ||
-          normalized.includes("ELIGIBLE")
-        ? ["var(--success-text)", "var(--success-bg)", "var(--success-border)"]
-        : normalized.includes("PAUSE") ||
-            normalized.includes("REVIEW") ||
-            normalized.includes("LIMITED")
-          ? [
-              "var(--warning-text)",
-              "var(--warning-bg)",
-              "var(--warning-border)",
-            ]
-          : [
-              "var(--neutral-text)",
-              "var(--neutral-bg)",
-              "var(--neutral-border)",
-            ];
+    normalized.includes("DISAPPROV") || normalized.includes("REJECT") || normalized.includes("FAIL") ? "bad"
+      : normalized.includes("ENABLE") || normalized.includes("APPROVED") || normalized.includes("ELIGIBLE") || normalized.includes("EXCELLENT") || normalized.includes("GOOD") ? "ok"
+        : normalized.includes("PAUSE") || normalized.includes("REVIEW") || normalized.includes("LIMITED") || normalized.includes("POOR") || normalized.includes("AVERAGE") ? "warn"
+          : "muted";
+  const label = normalized === "ENABLED" ? "Running" : value && /[a-z]/.test(value) ? value : labelize(value);
   const Tag = onClick ? "button" : "span";
   return (
-    <Tag
-      onClick={onClick}
-      className="inline-flex min-h-6 items-center gap-1.5 rounded-full border px-2.5 text-[10px] font-bold uppercase tracking-[.08em]"
-      style={{ color: tone[0], background: tone[1], borderColor: tone[2] }}
-    >
-      <span className="size-1.5 rounded-full" style={{ background: tone[0] }} />
-      {labelize(value)}
+    <Tag onClick={onClick} className={gt.status} data-tone={tone}>
+      <i aria-hidden="true" />
+      {label}
     </Tag>
-  );
-}
-
-function ResourceName({ value }: { value?: string }) {
-  const [copied, setCopied] = useState(false);
-  if (!value) return <span style={{ color: "var(--text-muted)" }}>—</span>;
-  return (
-    <button
-      className="group inline-flex max-w-full items-center gap-1.5 text-left font-mono text-[10px]"
-      style={{ color: "var(--text-muted)" }}
-      title={value}
-      onClick={(event) => {
-        event.stopPropagation();
-        void navigator.clipboard.writeText(value);
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1200);
-      }}
-    >
-      <span className="truncate">{value}</span>
-      <Copy size={11} className="shrink-0 opacity-60 group-hover:opacity-100" />
-      {copied && <span className="sr-only">Copied</span>}
-    </button>
   );
 }
 
 /** Percent change vs the previous period; null when there is no baseline. */
-function percentChange(current: number, previous: number) {
-  if (!previous) return null;
-  return ((current - previous) / previous) * 100;
-}
-
-function DeltaChip({ delta, lowerIsBetter = false }: { delta: number | null; lowerIsBetter?: boolean }) {
-  if (delta === null || !Number.isFinite(delta)) return null;
-  const flat = Math.abs(delta) < 0.5;
-  const good = flat ? null : lowerIsBetter ? delta < 0 : delta > 0;
-  const color = good === null ? "var(--text-muted)" : good ? "var(--success-text)" : "var(--danger-text)";
-  const bg = good === null ? "var(--neutral-bg)" : good ? "var(--success-bg)" : "var(--danger-bg)";
-  return (
-    <span
-      className="rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
-      style={{ color, background: bg }}
-      title="Change vs previous period of equal length"
-    >
-      {flat ? "±0%" : `${delta > 0 ? "+" : ""}${delta.toFixed(0)}%`}
-    </span>
-  );
-}
-
-function MetricCard({
-  label,
-  value,
-  note,
-  icon: Icon,
-  onClick,
-  tone = "brand",
-  delta = null,
-  lowerIsBetter = false,
-}: {
-  label: string;
-  value: string;
-  note: string;
-  icon: React.ElementType;
-  onClick?: () => void;
-  tone?: "brand" | "teal" | "blue" | "danger";
-  delta?: number | null;
-  lowerIsBetter?: boolean;
-}) {
-  const color =
-    tone === "teal"
-      ? "var(--success-text)"
-      : tone === "blue"
-        ? "var(--info-text)"
-        : tone === "danger"
-          ? "var(--danger-text)"
-          : "var(--brand-primary-strong)";
-  const bg =
-    tone === "teal"
-      ? "var(--success-bg)"
-      : tone === "blue"
-        ? "var(--info-bg)"
-        : tone === "danger"
-          ? "var(--danger-bg)"
-          : "var(--brand-primary-soft)";
-  const Tag = onClick ? "button" : "div";
-  return (
-    <Tag
-      onClick={onClick}
-      className="group min-w-0 rounded-2xl border p-4 text-left transition-transform hover:-translate-y-0.5"
-      style={{
-        background: "var(--surface-1)",
-        borderColor: "var(--border-subtle)",
-        boxShadow: "var(--shadow-soft)",
-      }}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p
-            className="text-[10px] font-bold uppercase tracking-[.14em]"
-            style={{ color: "var(--text-muted)" }}
-          >
-            {label}
-          </p>
-          <p
-            className="mt-2 flex flex-wrap items-baseline gap-2 text-2xl font-bold tracking-tight"
-            style={{ color: "var(--text-primary)" }}
-          >
-            {value}
-            <DeltaChip delta={delta} lowerIsBetter={lowerIsBetter} />
-          </p>
-        </div>
-        <span
-          className="grid size-9 shrink-0 place-items-center rounded-xl"
-          style={{ color, background: bg }}
-        >
-          <Icon size={17} />
-        </span>
-      </div>
-      <p
-        className="mt-2 flex items-center gap-1 truncate text-[11px]"
-        style={{ color: "var(--text-muted)" }}
-      >
-        {note}
-        {onClick && (
-          <ChevronRight
-            size={12}
-            className="transition-transform group-hover:translate-x-0.5"
-          />
-        )}
-      </p>
-    </Tag>
-  );
-}
-
 function EmptyState({
   title,
   body,
@@ -336,39 +172,13 @@ function EmptyState({
   onRefresh?: () => void;
 }) {
   return (
-    <div
-      className="flex min-h-64 flex-col items-center justify-center rounded-2xl border p-8 text-center"
-      style={{
-        background: "var(--surface-1)",
-        borderColor: "var(--border-subtle)",
-      }}
-    >
-      <span
-        className="grid size-12 place-items-center rounded-2xl"
-        style={{ background: "var(--neutral-bg)", color: "var(--text-muted)" }}
-      >
-        <FileSearch size={21} />
-      </span>
-      <h3 className="mt-4 font-bold" style={{ color: "var(--text-primary)" }}>
-        {title}
-      </h3>
-      <p
-        className="mt-1 max-w-md text-sm leading-6"
-        style={{ color: "var(--text-muted)" }}
-      >
-        {body}
-      </p>
+    <div className={gt.empty}>
+      <span aria-hidden="true"><FileSearch size={20} /></span>
+      <h3>{title}</h3>
+      <p>{body}</p>
       {onRefresh && (
-        <button
-          onClick={onRefresh}
-          className="mt-4 flex min-h-10 items-center gap-2 rounded-xl border px-4 text-sm font-bold"
-          style={{
-            borderColor: "var(--border-subtle)",
-            color: "var(--text-secondary)",
-          }}
-        >
-          <RefreshCw size={14} />
-          Refresh inventory
+        <button type="button" className={h.ghost} onClick={onRefresh}>
+          <RefreshCw size={14} aria-hidden="true" /> Refresh inventory
         </button>
       )}
     </div>
@@ -399,32 +209,21 @@ function FilterBar({
   onExport: () => void;
 }) {
   return (
-    <div
-      className="flex min-w-0 flex-wrap items-center gap-3 rounded-2xl border p-3 [&>*]:min-w-[150px] [&>*]:flex-1 sm:[&>*]:flex-none"
-      style={{
-        background: "var(--surface-1)",
-        borderColor: "var(--border-subtle)",
-      }}
-    >
-      <label className="relative min-w-0 basis-full sm:basis-auto sm:!flex-1">
-        <Search
-          size={15}
-          className="absolute left-3 top-3.5"
-          style={{ color: "var(--text-muted)" }}
-        />
+    <div className={gt.filters}>
+      <label className={gt.search}>
+        <Search size={15} aria-hidden="true" />
         <span className="sr-only">Search</span>
         <input
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search names, IDs or relationships"
-          className="h-11 w-full rounded-xl border pl-9 pr-3 text-sm"
+          placeholder="Search names, IDs or campaigns"
         />
       </label>
       <select
         aria-label="Filter by status"
         value={status}
         onChange={(event) => setStatus(event.target.value)}
-        className="h-11 w-full min-w-0 rounded-xl border px-3 text-sm"
+        className={gt.select}
       >
         <option value="">All statuses</option>
         <option value="ENABLED">Enabled</option>
@@ -439,7 +238,7 @@ function FilterBar({
         aria-label="Filter by campaign"
         value={campaign}
         onChange={(event) => setCampaign(event.target.value)}
-        className="h-11 w-full min-w-0 rounded-xl border px-3 text-sm"
+        className={gt.select}
       >
         <option value="">All campaigns</option>
         {campaigns.map((name) => (
@@ -449,14 +248,7 @@ function FilterBar({
         ))}
       </select>
       {extra}
-      <button
-        onClick={onExport}
-        className="flex h-11 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-bold"
-        style={{
-          borderColor: "var(--border-subtle)",
-          color: "var(--text-secondary)",
-        }}
-      >
+      <button type="button" onClick={onExport} className={h.ghost}>
         <Download size={14} />
         CSV
       </button>
@@ -464,11 +256,7 @@ function FilterBar({
         <button
           type="button"
           onClick={clearFilters}
-          className="min-h-11 rounded-xl border px-3 text-sm font-bold"
-          style={{
-            borderColor: "var(--border-subtle)",
-            color: "var(--brand-primary-strong)",
-          }}
+          className={gt.clear}
         >
           Clear filters
         </button>
@@ -496,536 +284,6 @@ function exportRows(filename: string, rows: Array<Record<string, unknown>>) {
 }
 
 /** Account structure at a glance: how many of each level are live, paused or total. */
-function StructureSummary({
-  snapshot,
-  setTab,
-}: {
-  snapshot: WorkspaceSnapshot;
-  setTab: (tab: WorkspaceTab, status?: string) => void;
-}) {
-  const levels: Array<{ label: string; tab: WorkspaceTab; statuses: string[] }> = [
-    { label: "Campaigns", tab: "campaigns", statuses: snapshot.campaigns.map((item) => item.campaignStatus) },
-    { label: "Ad groups", tab: "ad-groups", statuses: snapshot.adGroups.map((item) => item.adGroupStatus) },
-    { label: "Ads", tab: "ads", statuses: snapshot.ads.map((item) => item.status || "") },
-    { label: "Keywords", tab: "keywords", statuses: snapshot.keywords.map((item) => item.status || "") },
-  ];
-  return (
-    <section aria-label="Account structure" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {levels.map((level) => {
-        const enabled = level.statuses.filter((value) => value.toUpperCase() === "ENABLED").length;
-        const paused = level.statuses.filter((value) => value.toUpperCase() === "PAUSED").length;
-        return (
-          <button
-            key={level.label}
-            onClick={() => setTab(level.tab)}
-            className="group min-w-0 rounded-2xl border p-4 text-left transition-transform hover:-translate-y-0.5"
-            style={{ background: "var(--surface-1)", borderColor: "var(--border-subtle)" }}
-          >
-            <span className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[.14em]" style={{ color: "var(--text-muted)" }}>
-              {level.label}
-              <ChevronRight size={13} className="transition-transform group-hover:translate-x-0.5" />
-            </span>
-            <span className="mt-2 block text-2xl font-bold tracking-tight">{level.statuses.length}</span>
-            <span className="mt-1 flex flex-wrap gap-x-3 text-[11px]" style={{ color: "var(--text-muted)" }}>
-              <span><strong style={{ color: "var(--success-text)" }}>{enabled}</strong> enabled</span>
-              <span><strong style={{ color: "var(--warning-text)" }}>{paused}</strong> paused</span>
-            </span>
-          </button>
-        );
-      })}
-    </section>
-  );
-}
-
-const TREND_METRICS = [
-  { key: "cost", label: "Cost", format: (v: number) => money(v) },
-  { key: "clicks", label: "Clicks", format: (v: number) => number(v) },
-  { key: "conversions", label: "Conversions", format: (v: number) => number(v) },
-  { key: "cpa", label: "Cost / conv.", format: (v: number) => money(v) },
-  { key: "ctrPct", label: "CTR", format: (v: number) => pct(v) },
-] as const;
-
-function TrendChart({ daily }: { daily: NonNullable<WorkspaceSnapshot["daily"]> }) {
-  const [metric, setMetric] = useState<(typeof TREND_METRICS)[number]["key"]>("cost");
-  const active = TREND_METRICS.find((item) => item.key === metric) ?? TREND_METRICS[0];
-  const data = daily.map((point) => ({
-    date: point.date,
-    label: new Date(`${point.date}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
-    value: point[metric],
-  }));
-  return (
-    <section
-      className="rounded-2xl border p-4 sm:p-5"
-      style={{ background: "var(--surface-1)", borderColor: "var(--border-subtle)" }}
-    >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h3 className="font-bold">Performance over time</h3>
-          <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>
-            Daily account totals for the selected range.
-          </p>
-        </div>
-        <div role="radiogroup" aria-label="Chart metric" className="flex flex-wrap gap-1">
-          {TREND_METRICS.map((item) => (
-            <button
-              key={item.key}
-              role="radio"
-              aria-checked={metric === item.key}
-              onClick={() => setMetric(item.key)}
-              className="min-h-9 rounded-lg border px-3 text-xs font-bold"
-              style={{
-                borderColor: metric === item.key ? "var(--brand-primary)" : "var(--border-subtle)",
-                color: metric === item.key ? "var(--brand-primary-strong)" : "var(--text-muted)",
-                background: metric === item.key ? "var(--brand-primary-soft)" : "transparent",
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="mt-4 h-64">
-        <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-          <AreaChart data={data} margin={{ left: -8, right: 8, top: 6, bottom: 0 }}>
-            <defs>
-              <linearGradient id="ads-trend-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.28} />
-                <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid vertical={false} strokeDasharray="3 3" />
-            <XAxis dataKey="label" tick={{ fontSize: 10 }} minTickGap={24} />
-            <YAxis tick={{ fontSize: 10 }} tickFormatter={(value) => active.format(Number(value))} width={64} />
-            <Tooltip
-              formatter={(value) => [active.format(Number(value)), active.label]}
-              labelFormatter={(_, payload) => String(payload?.[0]?.payload?.date ?? "")}
-            />
-            <Area
-              type="monotone"
-              dataKey="value"
-              stroke="var(--chart-1)"
-              strokeWidth={2}
-              fill="url(#ads-trend-fill)"
-            />
-          </AreaChart>
-        </ResponsiveContainer>
-      </div>
-    </section>
-  );
-}
-
-function Overview({
-  snapshot,
-  setTab,
-  onOpen,
-}: {
-  snapshot: WorkspaceSnapshot;
-  setTab: (tab: WorkspaceTab, status?: string) => void;
-  onOpen: (entity: SelectedEntity) => void;
-}) {
-  const totals = useMemo(
-    () =>
-      snapshot.campaigns.reduce(
-        (acc, item) => ({
-          cost: acc.cost + item.cost,
-          impressions: acc.impressions + item.impressions,
-          clicks: acc.clicks + item.clicks,
-          conversions: acc.conversions + item.conversions,
-          value: acc.value + item.conversionValue,
-          conversionValueAvailable:
-            acc.conversionValueAvailable ||
-            item.conversionValueAvailable !== false,
-        }),
-        {
-          cost: 0,
-          impressions: 0,
-          clicks: 0,
-          conversions: 0,
-          value: 0,
-          conversionValueAvailable: false,
-        },
-      ),
-    [snapshot.campaigns],
-  );
-  const weightedCtr = totals.impressions
-    ? (totals.clicks / totals.impressions) * 100
-    : 0;
-  const current = snapshot.summary?.current;
-  const previous = snapshot.summary?.previous;
-  const change = (key: keyof WorkspaceTotals) =>
-    current && previous ? percentChange(current[key], previous[key]) : null;
-  const pending = snapshot.ads.filter((ad) =>
-    `${ad.reviewStatus} ${ad.primaryStatus}`.toUpperCase().includes("REVIEW"),
-  ).length;
-  const disapproved = snapshot.ads.filter((ad) =>
-    `${ad.approvalStatus} ${ad.primaryStatus}`
-      .toUpperCase()
-      .includes("DISAPPROV"),
-  ).length;
-  const pausedApproved = snapshot.ads.filter(
-    (ad) =>
-      ad.status?.toUpperCase() === "PAUSED" &&
-      ad.approvalStatus?.toUpperCase().includes("APPROVED"),
-  ).length;
-  const chartData = [...snapshot.campaigns]
-    .sort((a, b) => b.cost - a.cost)
-    .slice(0, 8)
-    .map((item) => ({
-      name: clip(item.campaignName, 20),
-      full: item,
-      spend: item.cost,
-      conversions: item.conversions,
-    }));
-  const topGroups = [...snapshot.adGroups]
-    .sort((a, b) => b.cost - a.cost)
-    .slice(0, 5);
-  const topAds = snapshot.ads
-    .filter((ad) => ad.status?.toUpperCase() === "ENABLED")
-    .sort((a, b) => b.clicks - a.clicks)
-    .slice(0, 5);
-  return (
-    <div className="space-y-5">
-      <StructureSummary snapshot={snapshot} setTab={setTab} />
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-8">
-        <MetricCard
-          label="Spend"
-          value={money(totals.cost, true)}
-          note="vs previous period"
-          icon={CircleDollarSign}
-          delta={change("cost")}
-          onClick={() => setTab("campaigns")}
-        />
-        <MetricCard
-          label="Impressions"
-          value={number(totals.impressions)}
-          note={`${pct(weightedCtr)} CTR`}
-          icon={Target}
-          tone="blue"
-          delta={change("impressions")}
-          onClick={() => setTab("campaigns")}
-        />
-        <MetricCard
-          label="Clicks"
-          value={number(totals.clicks)}
-          note={
-            money(totals.clicks ? totals.cost / totals.clicks : 0) + " avg CPC"
-          }
-          icon={MousePointerClick}
-          tone="blue"
-          delta={change("clicks")}
-          onClick={() => setTab("ads")}
-        />
-        <MetricCard
-          label="Conversions"
-          value={number(totals.conversions)}
-          note={
-            money(totals.conversions ? totals.cost / totals.conversions : 0) +
-            " CPA"
-          }
-          icon={BadgeCheck}
-          tone="teal"
-          delta={change("conversions")}
-          onClick={() => setTab("conversions")}
-        />
-        {totals.conversionValueAvailable && (
-          <MetricCard
-            label="ROAS"
-            value={roas(totals.cost ? totals.value / totals.cost : 0)}
-            note={money(totals.value, true) + " value"}
-            icon={Gauge}
-            tone="teal"
-            delta={change("roas")}
-          />
-        )}
-        <MetricCard
-          label="Under review"
-          value={number(pending)}
-          note="Open publishing"
-          icon={Clock3}
-          onClick={() => setTab("workflow")}
-        />
-        <MetricCard
-          label="Approved paused"
-          value={number(pausedApproved)}
-          note="Ready to inspect"
-          icon={CheckCircle2}
-          tone="teal"
-          onClick={() => setTab("ads", "PAUSED APPROVED")}
-        />
-        <MetricCard
-          label="Disapproved"
-          value={number(disapproved)}
-          note="Policy attention"
-          icon={ShieldAlert}
-          tone="danger"
-          onClick={() => setTab("ads", "DISAPPROVED")}
-        />
-      </div>
-
-      {snapshot.daily && snapshot.daily.length > 0 && (
-        <TrendChart daily={snapshot.daily} />
-      )}
-
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(320px,.55fr)]">
-        <section
-          className="rounded-2xl border p-4 sm:p-5"
-          style={{
-            background: "var(--surface-1)",
-            borderColor: "var(--border-subtle)",
-          }}
-        >
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="font-bold">Spend by campaign</h3>
-              <p
-                className="mt-1 text-xs"
-                style={{ color: "var(--text-muted)" }}
-              >
-                Select a bar to inspect its complete child inventory.
-              </p>
-            </div>
-            <button
-              onClick={() => setTab("campaigns")}
-              className="text-xs font-bold"
-              style={{ color: "var(--brand-primary-strong)" }}
-            >
-              View table
-            </button>
-          </div>
-          {chartData.length ? (
-            <div className="mt-4 h-72">
-              <ResponsiveContainer
-                width="100%"
-                height="100%"
-                minWidth={0}
-                minHeight={0}
-              >
-                <BarChart
-                  data={chartData}
-                  margin={{ left: -18, right: 8, top: 6, bottom: 30 }}
-                  onClick={(state) => {
-                    const index = state?.activeTooltipIndex;
-                    if (typeof index === "number" && chartData[index])
-                      onOpen({
-                        kind: "campaign",
-                        value: chartData[index].full,
-                      });
-                  }}
-                >
-                  <CartesianGrid vertical={false} strokeDasharray="3 3" />
-                  <XAxis
-                    dataKey="name"
-                    angle={-18}
-                    textAnchor="end"
-                    height={55}
-                    tick={{ fontSize: 10 }}
-                  />
-                  <YAxis
-                    tickFormatter={(value) => money(Number(value), true)}
-                    tick={{ fontSize: 10 }}
-                  />
-                  <Tooltip
-                    cursor={{ fill: "var(--brand-primary-soft)" }}
-                    formatter={(value) => money(Number(value))}
-                  />
-                  <Bar
-                    dataKey="spend"
-                    fill="var(--chart-1)"
-                    radius={[5, 5, 0, 0]}
-                    className="cursor-pointer"
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          ) : (
-            <EmptyState
-              title="No campaign performance yet"
-              body="New campaigns can appear before their first impression. Refresh after Google Ads reports metrics."
-            />
-          )}
-        </section>
-        <section
-          className="rounded-2xl border p-4 sm:p-5"
-          style={{
-            background: "var(--surface-1)",
-            borderColor: "var(--border-subtle)",
-          }}
-        >
-          <h3 className="font-bold">Approval control</h3>
-          <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>
-            Current ad policy and activation signals.
-          </p>
-          <div className="mt-5 space-y-3">
-            {[
-              [
-                "Enabled / running",
-                snapshot.ads.filter(
-                  (ad) => ad.status?.toUpperCase() === "ENABLED",
-                ).length,
-                "var(--success-text)",
-                "ads" as WorkspaceTab,
-                "ENABLED",
-              ],
-              [
-                "Pending Google review",
-                pending,
-                "var(--warning-text)",
-                "workflow" as WorkspaceTab,
-              ],
-              [
-                "Approved and paused",
-                pausedApproved,
-                "var(--info-text)",
-                "ads" as WorkspaceTab,
-                "PAUSED APPROVED",
-              ],
-              [
-                "Disapproved",
-                disapproved,
-                "var(--danger-text)",
-                "ads" as WorkspaceTab,
-                "DISAPPROVED",
-              ],
-            ].map(([label, count, color, tab, status]) => (
-              <button
-                key={String(label)}
-                onClick={() =>
-                  setTab(tab as WorkspaceTab, status as string | undefined)
-                }
-                className="flex w-full items-center justify-between rounded-xl border p-3 text-left"
-                style={{ borderColor: "var(--border-subtle)" }}
-              >
-                <span className="flex items-center gap-2 text-sm font-semibold">
-                  <span
-                    className="size-2 rounded-full"
-                    style={{ background: String(color) }}
-                  />
-                  {label}
-                </span>
-                <span className="text-lg font-bold">{count}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <RankedList
-          title="Top ad groups"
-          subtitle="By spend in the selected range"
-          rows={topGroups.map((item) => ({
-            title: item.adGroupName,
-            parent: item.campaignName,
-            metric: money(item.cost),
-            action: () => onOpen({ kind: "ad-group", value: item }),
-          }))}
-          onAll={() => setTab("ad-groups")}
-        />
-        <RankedList
-          title="Top ads"
-          subtitle="By clicks, with approval status"
-          rows={topAds.map((item) => ({
-            title: item.adName,
-            parent: `${item.campaignName} · ${item.adGroupName}`,
-            metric: number(item.clicks),
-            badge: item.approvalStatus || item.status,
-            action: () => onOpen({ kind: "ad", value: item }),
-          }))}
-          onAll={() => setTab("ads")}
-        />
-      </div>
-    </div>
-  );
-}
-
-function RankedList({
-  title,
-  subtitle,
-  rows,
-  onAll,
-}: {
-  title: string;
-  subtitle: string;
-  rows: Array<{
-    title: string;
-    parent: string;
-    metric: string;
-    badge?: string;
-    action: () => void;
-  }>;
-  onAll: () => void;
-}) {
-  return (
-    <section
-      className="rounded-2xl border p-4 sm:p-5"
-      style={{
-        background: "var(--surface-1)",
-        borderColor: "var(--border-subtle)",
-      }}
-    >
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="font-bold">{title}</h3>
-          <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>
-            {subtitle}
-          </p>
-        </div>
-        <button
-          onClick={onAll}
-          className="text-xs font-bold"
-          style={{ color: "var(--brand-primary-strong)" }}
-        >
-          View all
-        </button>
-      </div>
-      <div
-        className="mt-3 divide-y"
-        style={{ borderColor: "var(--border-subtle)" }}
-      >
-        {rows.map((row) => (
-          <button
-            key={`${row.title}-${row.parent}`}
-            onClick={row.action}
-            className="group flex w-full items-center gap-3 py-3 text-left"
-          >
-            <span
-              className="grid size-8 shrink-0 place-items-center rounded-xl"
-              style={{
-                background: "var(--background-subtle)",
-                color: "var(--brand-primary-strong)",
-              }}
-            >
-              <ChevronRight size={15} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-bold">
-                {row.title}
-              </span>
-              <span
-                className="block truncate text-[11px]"
-                style={{ color: "var(--text-muted)" }}
-              >
-                {row.parent}
-              </span>
-            </span>
-            {row.badge && <StatusBadge value={row.badge} />}
-            <span className="font-mono text-sm font-bold">{row.metric}</span>
-          </button>
-        ))}
-      </div>
-      {!rows.length && (
-        <p
-          className="py-10 text-center text-sm"
-          style={{ color: "var(--text-muted)" }}
-        >
-          No records in this range.
-        </p>
-      )}
-    </section>
-  );
-}
-
 function useDebouncedValue<T>(value: T, delay = 300) {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
@@ -1155,7 +413,7 @@ function SortSelect({
       aria-label="Sort rows"
       value={value}
       onChange={(event) => onChange(event.target.value as EntitySort)}
-      className="h-11 rounded-xl border px-3 text-sm"
+      className={gt.select}
     >
       <option value="spend">Spend: high to low</option>
       <option value="clicks">Clicks: high to low</option>
@@ -1184,51 +442,21 @@ function PageControls({
   const first = page * pageSize + 1;
   const last = Math.min(total, (page + 1) * pageSize);
   return (
-    <div
-      className="flex flex-col gap-3 rounded-xl border px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between"
-      style={{
-        borderColor: "var(--border-subtle)",
-        color: "var(--text-muted)",
-      }}
-    >
-      <div className="flex flex-wrap items-center gap-3">
-        <span>
-          Showing {first}–{last} of {total} · Page {page + 1} of {pageCount}
-        </span>
-        <label className="flex items-center gap-2 font-semibold">
-          Rows
-          <select
-            aria-label="Rows per page"
-            value={pageSize}
-            onChange={(event) =>
-              onPageSizeChange(Number(event.target.value) as 25 | 50 | 100)
-            }
-            className="h-10 rounded-lg border px-2 text-xs"
-          >
-            <option value={25}>25</option>
-            <option value={50}>50</option>
-            <option value={100}>100</option>
-          </select>
-        </label>
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          disabled={page === 0}
-          onClick={() => onChange(page - 1)}
-          className="min-h-11 rounded-lg border px-3 font-bold disabled:opacity-40"
-          style={{ borderColor: "var(--border-subtle)" }}
-        >
-          Previous
-        </button>
-        <button
-          disabled={page + 1 >= pageCount}
-          onClick={() => onChange(page + 1)}
-          className="min-h-11 rounded-lg border px-3 font-bold disabled:opacity-40"
-          style={{ borderColor: "var(--border-subtle)" }}
-        >
-          Next
-        </button>
-      </div>
+    <div className={gt.pager}>
+      <span>{first.toLocaleString()}–{last.toLocaleString()} of {total.toLocaleString()}</span>
+      <label>
+        Rows
+        <select aria-label="Rows per page" value={pageSize} onChange={(event) => onPageSizeChange(Number(event.target.value) as 25 | 50 | 100)} className={gt.select}>
+          <option value={25}>25</option>
+          <option value={50}>50</option>
+          <option value={100}>100</option>
+        </select>
+      </label>
+      <span className={gt.pagerButtons}>
+        <button type="button" disabled={page === 0} onClick={() => onChange(page - 1)} aria-label="Previous page"><ChevronLeft size={16} /></button>
+        <b>{page + 1} / {pageCount}</b>
+        <button type="button" disabled={page + 1 >= pageCount} onClick={() => onChange(page + 1)} aria-label="Next page"><ChevronRight size={16} /></button>
+      </span>
     </div>
   );
 }
@@ -1257,84 +485,23 @@ function MobileEntityCard({
   actionLabel: string;
 }) {
   return (
-    <RangeLink
-      href={href}
-      aria-label={`${actionLabel}: ${title}`}
-      className="group block min-w-0 rounded-2xl border p-4 focus-visible:ring-2"
-      style={{
-        borderColor: "var(--border-subtle)",
-        background: "var(--surface-1)",
-        boxShadow: "var(--shadow-soft)",
-      }}
-    >
-      <div className="flex min-w-0 items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p
-            className="text-[11px] font-bold uppercase tracking-[.1em]"
-            style={{ color: "var(--text-muted)" }}
-          >
-            {eyebrow}
-          </p>
-          <h3 className="mt-1 break-words text-base font-bold leading-6">
-            {title || "Unnamed entity"}
-          </h3>
-        </div>
-        {status && <StatusBadge value={status} />}
-      </div>
-      {relationship && (
-        <p
-          className="mt-2 break-words text-sm leading-5"
-          style={{ color: "var(--text-secondary)" }}
-        >
-          {relationship}
-        </p>
-      )}
-      {description && (
-        <p
-          className="break-anywhere mt-1 text-xs leading-5"
-          style={{ color: "var(--text-muted)" }}
-        >
-          {description}
-        </p>
-      )}
-      <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-4 min-[420px]:grid-cols-3">
+    <RangeLink href={href} aria-label={`${actionLabel}: ${title}`} className={gt.card}>
+      <span className={gt.cardTop}>
+        <span className="min-w-0">
+          {eyebrow && eyebrow !== "Unknown" ? <small>{eyebrow}</small> : null}
+          <b>{title || "Unnamed entity"}</b>
+        </span>
+        <ArrowRight size={15} aria-hidden="true" />
+      </span>
+      {status ? <StatusBadge value={status} /> : null}
+      {relationship ? <p>{relationship}</p> : null}
+      {description ? <p className={gt.cardNote}>{description}</p> : null}
+      <dl>
         {metrics.map((metric) => (
-          <div key={metric.label} className="min-w-0">
-            <dt
-              className="text-[11px] font-semibold"
-              style={{ color: "var(--text-muted)" }}
-            >
-              {metric.label}
-            </dt>
-            <dd className="mt-1 break-words text-sm font-bold tabular-nums">
-              {metric.value}
-            </dd>
-          </div>
+          <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>
         ))}
       </dl>
-      <div
-        className="mt-4 flex min-h-11 items-center justify-between gap-3 border-t pt-3 text-xs"
-        style={{ borderColor: "var(--border-subtle)" }}
-      >
-        <span
-          className="min-w-0 break-words"
-          style={{ color: "var(--text-muted)" }}
-        >
-          {synchronized
-            ? `Synced ${synchronized}`
-            : "Synchronization time unavailable"}
-        </span>
-        <span
-          className="flex shrink-0 items-center gap-1 font-bold"
-          style={{ color: "var(--brand-primary-strong)" }}
-        >
-          {actionLabel}
-          <ArrowRight
-            size={14}
-            className="transition-transform group-hover:translate-x-0.5"
-          />
-        </span>
-      </div>
+      {synchronized ? <small className={gt.cardNote}>Synced {synchronized}</small> : null}
     </RangeLink>
   );
 }
@@ -1367,6 +534,7 @@ function CampaignsTable({
     "ENABLED",
   );
   const table = usePagedEntities(filters.filtered, (item) => item.campaignName);
+  const maxCost = Math.max(0, ...table.rows.map((row) => row.cost));
   const inventoryByCampaign = useMemo(() => {
     const inventory = new Map<
       string,
@@ -1399,7 +567,7 @@ function CampaignsTable({
           )
         }
       />
-      <div className="space-y-3 md:hidden">
+      <div className="grid md:hidden">
         {table.rows.map((item) => {
           const inventory = inventoryByCampaign.get(item.campaignId) || {
             groups: 0,
@@ -1445,114 +613,36 @@ function CampaignsTable({
           );
         })}
       </div>
-      <DataTable
-        columns={[
-          "Campaign",
-          "Delivery",
-          "Type",
-          "Daily budget",
-          "Spend",
-          "Impressions",
-          "Clicks",
-          "CTR",
-          "Avg CPC",
-          "Conversions",
-          "CPA",
-          "Conv. value",
-          "ROAS",
-          "Inventory",
-          "Search IS",
-          "Last synchronized",
-        ]}
-      >
+      <DataTable columns={["Campaign", "Spend", "Clicks", "Conversions", "Inventory", "Search IS"]}>
         {table.rows.map((item) => {
-          const inventory = inventoryByCampaign.get(item.campaignId) || {
-            groups: 0,
-            ads: 0,
-            keywords: 0,
-          };
+          const inventory = inventoryByCampaign.get(item.campaignId) || { groups: 0, ads: 0, keywords: 0 };
           return (
-            <tr
-              key={item.id}
-              onClick={() => onOpen({ kind: "campaign", value: item })}
-              className="cursor-pointer border-b"
-            >
+            <tr key={item.id} onClick={() => onOpen({ kind: "campaign", value: item })} className="cursor-pointer">
               <NameCell
-                title={item.campaignName}
+                title={shortName(item.campaignName)}
                 id={item.campaignId}
                 resource={item.resourceName}
                 href={detailHref("campaigns", item.campaignId)}
+                status={item.campaignStatus}
+                note={`${labelize(item.channelType)}${item.budget ? ` · ${money(item.budget)} a day` : ""}`}
               />
-              <td>
-                <StatusBadge value={item.campaignStatus} />
-              </td>
-              <td>
-                <strong>{labelize(item.channelType)}</strong>
-              </td>
-              <MetricCell
-                value={!item.budget ? "—" : money(item.budget)}
-                note={!item.budget ? undefined : "Per day"}
-              />
-              <MetricCell value={money(item.cost)} />
-              <MetricCell value={number(item.impressions)} />
-              <MetricCell value={number(item.clicks)} />
-              <MetricCell
-                value={
-                  item.impressions
-                    ? pct((item.clicks / item.impressions) * 100)
-                    : "—"
-                }
-              />
-              <MetricCell
-                value={item.clicks ? money(item.cost / item.clicks) : "—"}
-              />
-              <MetricCell value={number(item.conversions)} />
-              <MetricCell
-                value={
-                  item.conversions ? money(item.cost / item.conversions) : "—"
-                }
-              />
-              <MetricCell
-                value={
-                  item.conversionValueAvailable === false
-                    ? "—"
-                    : money(item.conversionValue)
-                }
-              />
-              <td
-                className="font-bold"
-                style={{ color: "var(--success-text)" }}
-              >
-                {roas(item.roas, item.conversionValueAvailable !== false)}
-              </td>
+              <SpendCell value={item.cost} max={maxCost} note={`${number(item.impressions)} impressions`} />
+              <MetricCell value={number(item.clicks)} note={item.impressions ? `${pct((item.clicks / item.impressions) * 100)} CTR · ${item.clicks ? money(item.cost / item.clicks) : "—"} a click` : undefined} />
+              <MetricCell value={number(item.conversions)} note={item.conversions ? `${money(item.cost / item.conversions)} each${item.conversionValueAvailable !== false ? ` · ${roas(item.roas)} return` : ""}` : undefined} />
               <td className="text-right">
                 <button
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onScope(item.campaignId);
-                  }}
-                  className="font-bold hover:underline"
-                  style={{ color: "var(--brand-primary-strong)" }}
+                  type="button"
+                  onClick={(event) => { event.stopPropagation(); onScope(item.campaignId); }}
+                  className={gt.link}
                   title="Show this campaign's ad groups, ads, keywords and search terms"
                 >
                   {inventory.groups} / {inventory.ads} / {inventory.keywords}
                 </button>
-                <small>Groups / ads / keywords</small>
+                <small>groups / ads / keywords</small>
               </td>
               <MetricCell
                 value={item.impressionShare ? pct(item.impressionShare) : "—"}
-                note={
-                  item.impressionShare
-                    ? `Lost: ${pct(item.impressionShareLostBudget)} budget · ${pct(item.impressionShareLostRank)} rank`
-                    : undefined
-                }
-              />
-              <MetricCell
-                value={
-                  item.pulledAt
-                    ? new Date(item.pulledAt).toLocaleDateString()
-                    : "—"
-                }
+                note={item.impressionShare ? `lost ${pct(item.impressionShareLostBudget)} budget · ${pct(item.impressionShareLostRank)} rank` : undefined}
               />
             </tr>
           );
@@ -1594,6 +684,7 @@ function AdGroupsTable({
 }) {
   const filters = useEntityFilters("ad-groups", rows, groupSearch, groupStatus);
   const table = usePagedEntities(filters.filtered, (item) => item.adGroupName);
+  const maxCost = Math.max(0, ...table.rows.map((row) => row.cost));
   const campaignNames = [
     ...new Set(campaigns.map((item) => item.campaignName)),
   ];
@@ -1641,7 +732,7 @@ function AdGroupsTable({
           )
         }
       />
-      <div className="space-y-3 md:hidden">
+      <div className="grid md:hidden">
         {table.rows.map((item) => {
           const inventory = inventoryByGroup.get(item.adGroupId) || {
             ads: 0,
@@ -1680,91 +771,26 @@ function AdGroupsTable({
           );
         })}
       </div>
-      <DataTable
-        columns={[
-          "Ad group",
-          "Parent campaign",
-          "Status",
-          "Type",
-          "Ads / keywords",
-          "Spend",
-          "Impressions",
-          "Clicks",
-          "CTR",
-          "Avg CPC",
-          "Conversions",
-          "CPA",
-          "ROAS",
-          "Policy issues",
-          "Last synchronized",
-        ]}
-      >
+      <DataTable columns={["Ad group", "Spend", "Clicks", "Conversions", "Ads / keywords", "Policy"]}>
         {table.rows.map((item) => {
-          const inventory = inventoryByGroup.get(item.adGroupId) || {
-            ads: 0,
-            keywords: 0,
-            policyIssues: 0,
-          };
+          const inventory = inventoryByGroup.get(item.adGroupId) || { ads: 0, keywords: 0, policyIssues: 0 };
           return (
-            <tr
-              key={item.id}
-              onClick={() => onOpen({ kind: "ad-group", value: item })}
-              className="cursor-pointer border-b"
-            >
+            <tr key={item.id} onClick={() => onOpen({ kind: "ad-group", value: item })} className="cursor-pointer">
               <NameCell
                 title={item.adGroupName}
                 id={item.adGroupId}
                 resource={item.resourceName}
                 href={detailHref("ad-groups", item.adGroupId)}
+                status={item.adGroupStatus}
+                note={shortName(item.campaignName)}
               />
-              <td>
-                <strong>{item.campaignName}</strong>
-                {item.campaignId && <small>Campaign {item.campaignId}</small>}
+              <SpendCell value={item.cost} max={maxCost} note={`${number(item.impressions)} impressions`} />
+              <MetricCell value={number(item.clicks)} note={item.impressions ? `${pct((item.clicks / item.impressions) * 100)} CTR · ${item.clicks ? money(item.cost / item.clicks) : "—"} a click` : undefined} />
+              <MetricCell value={number(item.conversions)} note={item.conversions ? `${money(item.cost / item.conversions)} each` : undefined} />
+              <MetricCell value={`${inventory.ads} ads`} note={`${inventory.keywords} keywords`} />
+              <td className="text-right">
+                {inventory.policyIssues ? <StatusBadge value={`${inventory.policyIssues} disapproved`} /> : <small>None</small>}
               </td>
-              <td>
-                <StatusBadge value={item.adGroupStatus} />
-              </td>
-              <td>{labelize(item.adGroupType)}</td>
-              <MetricCell
-                value={`${inventory.ads} ads`}
-                note={`${inventory.keywords} keywords`}
-              />
-              <MetricCell value={money(item.cost)} />
-              <MetricCell value={number(item.impressions)} />
-              <MetricCell value={number(item.clicks)} />
-              <MetricCell
-                value={
-                  item.impressions
-                    ? pct((item.clicks / item.impressions) * 100)
-                    : "—"
-                }
-              />
-              <MetricCell
-                value={item.clicks ? money(item.cost / item.clicks) : "—"}
-              />
-              <MetricCell value={number(item.conversions)} />
-              <MetricCell
-                value={
-                  item.conversions ? money(item.cost / item.conversions) : "—"
-                }
-              />
-              <td
-                className="font-bold"
-                style={{ color: "var(--success-text)" }}
-              >
-                {roas(item.roas, item.conversionValueAvailable !== false)}
-              </td>
-              <MetricCell
-                value={String(inventory.policyIssues)}
-                note="Ads requiring attention"
-              />
-              <MetricCell
-                value={
-                  item.pulledAt
-                    ? new Date(item.pulledAt).toLocaleDateString()
-                    : "—"
-                }
-              />
             </tr>
           );
         })}
@@ -1981,6 +1007,7 @@ function AdsTable({
   });
   const filters = serverEnabled ? server.filters : localFilters;
   const table = serverEnabled ? server.table : localTable;
+  const maxCost = Math.max(0, ...table.rows.map((row) => row.cost));
   const campaignNames = [
     ...new Set(campaigns.map((item) => item.campaignName)),
   ];
@@ -2038,7 +1065,7 @@ function AdsTable({
           Updating this page of ads…
         </p>
       )}
-      <div className="space-y-3 md:hidden">
+      <div className="grid md:hidden">
         {table.rows.map((item) => (
           <MobileEntityCard
             key={item.id}
@@ -2080,104 +1107,25 @@ function AdsTable({
           />
         ))}
       </div>
-      <DataTable
-        columns={[
-          "Ad",
-          "Campaign / ad group",
-          "Delivery",
-          "Effective status",
-          "Approval",
-          "Review",
-          "Strength",
-          "Final URL",
-          "Impressions",
-          "Clicks",
-          "CTR",
-          "Spend",
-          "Conversions",
-          "CPA",
-          "ROAS",
-          "Last synchronized",
-        ]}
-      >
+      <DataTable columns={["Ad", "Approval", "Strength", "Clicks", "Spend", "Conversions"]}>
         {table.rows.map((item) => (
-          <tr
-            key={item.id}
-            onClick={() => onOpen({ kind: "ad", value: item })}
-            className="cursor-pointer border-b"
-          >
+          <tr key={item.id} onClick={() => onOpen({ kind: "ad", value: item })} className="cursor-pointer">
             <NameCell
               title={item.adName || `Ad ${item.adId}`}
               id={item.adId}
               resource={item.resourceName || item.adGroupAdResourceName}
-              note={labelize(item.adType)}
               href={detailHref("ads", item.adId)}
+              status={item.status || item.primaryStatus}
+              note={`${shortName(item.campaignName)}${item.adGroupName ? ` · ${item.adGroupName}` : ""}`}
             />
             <td>
-              <strong>{item.campaignName}</strong>
-              {item.adGroupName && <small>{item.adGroupName}</small>}
+              {item.approvalStatus ? <StatusBadge value={item.approvalStatus} /> : <small>Not recorded</small>}
+              {item.reviewStatus ? <small>{labelize(item.reviewStatus)}</small> : null}
             </td>
-            <td>
-              <StatusBadge value={item.status || item.primaryStatus} />
-            </td>
-            <td>
-              {item.primaryStatus ? (
-                <StatusBadge value={item.primaryStatus} />
-              ) : (
-                "—"
-              )}
-            </td>
-            <td>
-              {item.approvalStatus ? (
-                <StatusBadge value={item.approvalStatus} />
-              ) : (
-                "—"
-              )}
-            </td>
-            <td>
-              {item.reviewStatus ? (
-                <StatusBadge value={item.reviewStatus} />
-              ) : (
-                "—"
-              )}
-            </td>
-            <td>
-              {item.strength ? <StatusBadge value={item.strength} /> : "—"}
-            </td>
-            <td>
-              <span
-                className="block max-w-48 truncate text-xs"
-                title={item.finalUrl}
-              >
-                {item.finalUrl || "—"}
-              </span>
-            </td>
-            <MetricCell value={number(item.impressions)} />
-            <MetricCell value={number(item.clicks)} />
-            <MetricCell
-              value={
-                item.impressions
-                  ? pct((item.clicks / item.impressions) * 100)
-                  : "—"
-              }
-            />
-            <MetricCell value={money(item.cost)} />
-            <MetricCell value={number(item.conversions)} />
-            <MetricCell
-              value={
-                item.conversions ? money(item.cost / item.conversions) : "—"
-              }
-            />
-            <td className="font-bold" style={{ color: "var(--success-text)" }}>
-              {roas(item.roas, item.conversionValueAvailable !== false)}
-            </td>
-            <MetricCell
-              value={
-                item.lastSynced || item.date
-                  ? new Date(item.lastSynced || item.date).toLocaleDateString()
-                  : "—"
-              }
-            />
+            <td>{item.strength ? <StatusBadge value={item.strength} /> : <small>—</small>}</td>
+            <MetricCell value={number(item.clicks)} note={item.impressions ? `${pct((item.clicks / item.impressions) * 100)} CTR` : undefined} />
+            <SpendCell value={item.cost} max={maxCost} />
+            <MetricCell value={number(item.conversions)} note={item.conversions ? `${money(item.cost / item.conversions)} each` : undefined} />
           </tr>
         ))}
       </DataTable>
@@ -2228,6 +1176,7 @@ function KeywordsTable({
     [filters.filtered, match],
   );
   const table = usePagedEntities(displayed, (item) => item.keywordText);
+  const maxCost = Math.max(0, ...table.rows.map((row) => row.cost));
   const campaignNames = [
     ...new Set(campaigns.map((item) => item.campaignName)),
   ];
@@ -2283,7 +1232,7 @@ function KeywordsTable({
           )
         }
       />
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className={gt.insights}>
         <InsightStrip
           label="High spend, no conversion"
           value={keywordInsights.wasted}
@@ -2300,7 +1249,7 @@ function KeywordsTable({
           tone="blue"
         />
       </div>
-      <div className="space-y-3 md:hidden">
+      <div className="grid md:hidden">
         {table.rows.map((item) => (
           <MobileEntityCard
             key={item.id}
@@ -2343,87 +1292,22 @@ function KeywordsTable({
           />
         ))}
       </div>
-      <DataTable
-        columns={[
-          "Keyword",
-          "Match type",
-          "Status",
-          "Campaign / ad group",
-          "Quality",
-          "Impressions",
-          "Clicks",
-          "CTR",
-          "Spend",
-          "Avg CPC",
-          "Conversions",
-          "CPA",
-          "ROAS",
-          "Search IS",
-          "Last synchronized",
-        ]}
-      >
+      <DataTable columns={["Keyword", "Quality", "Clicks", "Spend", "Conversions", "Search IS"]}>
         {table.rows.map((item) => (
-          <tr
-            key={item.id}
-            onClick={() => onOpen({ kind: "keyword", value: item })}
-            className="cursor-pointer border-b"
-          >
+          <tr key={item.id} onClick={() => onOpen({ kind: "keyword", value: item })} className="cursor-pointer">
             <NameCell
               title={item.keywordText}
               id={item.criterionId || item.id}
               resource={item.resourceName}
               href={detailHref("keywords", item.criterionId || item.id)}
+              status={item.status}
+              note={`${item.negative ? "Negative" : labelize(item.matchType)} · ${item.adGroupName || shortName(item.campaignName)}`}
             />
-            <td>
-              <StatusBadge
-                value={item.negative ? "Negative" : item.matchType}
-              />
-            </td>
-            <td>{item.status ? <StatusBadge value={item.status} /> : "—"}</td>
-            <td>
-              <strong>{item.campaignName}</strong>
-              {item.adGroupName && <small>{item.adGroupName}</small>}
-            </td>
-            <MetricCell
-              value={item.qualityScore ? `${item.qualityScore}/10` : "—"}
-              note={labelize(item.creativeQuality)}
-            />
-            <MetricCell value={number(item.impressions)} />
-            <MetricCell value={number(item.clicks)} />
-            <MetricCell
-              value={
-                item.impressions
-                  ? pct((item.clicks / item.impressions) * 100)
-                  : "—"
-              }
-            />
-            <MetricCell value={money(item.cost)} />
-            <MetricCell
-              value={item.clicks ? money(item.cost / item.clicks) : "—"}
-            />
-            <MetricCell value={number(item.conversions)} />
-            <MetricCell
-              value={
-                item.conversions ? money(item.cost / item.conversions) : "—"
-              }
-            />
-            <td className="font-bold" style={{ color: "var(--success-text)" }}>
-              {roas(item.roas, item.conversionValueAvailable !== false)}
-            </td>
-            <MetricCell
-              value={
-                item.searchImpressionShare == null
-                  ? "—"
-                  : pct(item.searchImpressionShare)
-              }
-            />
-            <MetricCell
-              value={
-                item.pulledAt
-                  ? new Date(item.pulledAt).toLocaleDateString()
-                  : "—"
-              }
-            />
+            <MetricCell value={item.qualityScore ? `${item.qualityScore}/10` : "—"} note={item.creativeQuality ? labelize(item.creativeQuality) : undefined} />
+            <MetricCell value={number(item.clicks)} note={item.impressions ? `${pct((item.clicks / item.impressions) * 100)} CTR` : undefined} />
+            <SpendCell value={item.cost} max={maxCost} note={item.clicks ? `${money(item.cost / item.clicks)} a click` : undefined} />
+            <MetricCell value={number(item.conversions)} note={item.conversions ? `${money(item.cost / item.conversions)} each` : undefined} />
+            <MetricCell value={item.searchImpressionShare == null ? "—" : pct(item.searchImpressionShare)} />
           </tr>
         ))}
       </DataTable>
@@ -2445,6 +1329,7 @@ function KeywordsTable({
   );
 }
 
+/** A quiet count with a coloured dot (was a filled tile). */
 function InsightStrip({
   label,
   value,
@@ -2454,29 +1339,10 @@ function InsightStrip({
   value: number;
   tone: "danger" | "teal" | "blue";
 }) {
-  const color =
-    tone === "danger"
-      ? "var(--danger-text)"
-      : tone === "teal"
-        ? "var(--success-text)"
-        : "var(--info-text)";
-  const bg =
-    tone === "danger"
-      ? "var(--danger-bg)"
-      : tone === "teal"
-        ? "var(--success-bg)"
-        : "var(--info-bg)";
   return (
-    <div
-      className="flex items-center justify-between rounded-xl border p-3"
-      style={{ background: bg, borderColor: "var(--border-subtle)" }}
-    >
-      <span className="text-xs font-bold" style={{ color }}>
-        {label}
-      </span>
-      <strong className="text-lg" style={{ color }}>
-        {value}
-      </strong>
+    <div className={gt.insight} data-tone={tone}>
+      <b>{value}</b>
+      <span><i aria-hidden="true" />{label}</span>
     </div>
   );
 }
@@ -2496,50 +1362,17 @@ function PublishingWorkflow() {
         title="Publishing workflow"
         description="Follow each proposed ad from review through a verified paused Google resource, policy approval and activation."
       >
-        <div className="grid gap-2 lg:grid-cols-5">
+        <ol className={gt.stages}>
           {stages.map(([title, system, body], index) => (
-            <div
-              key={title}
-              className="relative rounded-xl border p-3"
-              style={{
-                background: "var(--surface-1)",
-                borderColor: "var(--border-subtle)",
-              }}
-            >
-              <div className="flex items-center justify-between">
-                <span
-                  className="grid size-6 place-items-center rounded-full text-[10px] font-bold"
-                  style={{
-                    background: "var(--brand-primary-soft)",
-                    color: "var(--brand-primary-strong)",
-                  }}
-                >
-                  {index + 1}
-                </span>
-                {index < stages.length - 1 && (
-                  <ArrowRight
-                    size={14}
-                    style={{ color: "var(--text-muted)" }}
-                  />
-                )}
-              </div>
-              <p className="mt-3 text-sm font-bold">{title}</p>
-              <p
-                className="mt-1 text-[10px] font-bold uppercase tracking-wider"
-                style={{ color: "var(--brand-primary-strong)" }}
-              >
-                {system}
-              </p>
-              <p
-                className="mt-1 text-xs leading-5"
-                style={{ color: "var(--text-muted)" }}
-              >
-                {body}
-              </p>
-            </div>
+            <li key={title}>
+              <span className={gt.stageNode} aria-hidden="true">{index + 1}</span>
+              <b>{title}</b>
+              <small>{system}</small>
+              <p>{body}</p>
+            </li>
           ))}
-        </div>
-        <div className="grid gap-3 md:grid-cols-3">
+        </ol>
+        <div className={gt.insights}>
           <InsightStrip
             label="Failure path: retry with same key"
             value={1}
@@ -2574,21 +1407,10 @@ function EntitySection({
   children: React.ReactNode;
 }) {
   return (
-    <section className="space-y-4">
-      <div>
-        <p
-          className="text-[10px] font-bold uppercase tracking-[.16em]"
-          style={{ color: "var(--brand-primary-strong)" }}
-        >
-          {eyebrow}
-        </p>
-        <h2 className="mt-1 text-2xl font-bold tracking-tight">{title}</h2>
-        <p
-          className="mt-1 max-w-3xl text-sm leading-6"
-          style={{ color: "var(--text-muted)" }}
-        >
-          {description}
-        </p>
+    <section className={gt.section} aria-label={title}>
+      <div className={gt.sectionHead}>
+        <h2>{title}</h2>
+        <p title={eyebrow}>{description}</p>
       </div>
       {children}
     </section>
@@ -2605,7 +1427,7 @@ type ResponsiveColumn = {
 function columnMetadata(label: string): ResponsiveColumn {
   const key = label.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   const numericColumn =
-    /spend|budget|impressions|clicks|ctr|cpc|conversion|cpa|roas|quality|inventory|search is/i.test(
+    /spend|budget|impressions|clicks|ctr|cpc|conversions|value|cpa|roas|quality|inventory|search is|ads \/ keywords|policy/i.test(
       label,
     );
   const primary = /^(campaign|ad group|ad|keyword)$/i.test(label);
@@ -2616,11 +1438,7 @@ function columnMetadata(label: string): ResponsiveColumn {
     key,
     label,
     minWidth: primary ? 240 : relationship ? 190 : numericColumn ? 112 : 132,
-    align: numericColumn
-      ? "right"
-      : /status|delivery|approval|review|strength|type/i.test(label)
-        ? "center"
-        : "left",
+    align: numericColumn ? "right" : "left",
     priority: primary
       ? "primary"
       : numericColumn || /status|delivery|parent/i.test(label)
@@ -2639,19 +1457,16 @@ function DataTable({
   /** For tables with no separate phone card list. */
   alwaysVisible?: boolean;
 }) {
-  const resolvedColumns = columns.map((column) =>
-    typeof column === "string" ? columnMetadata(column) : column,
-  );
+  const resolvedColumns = columns.map((column, index) => {
+    const meta = typeof column === "string" ? columnMetadata(column) : column;
+    return index === 0 ? { ...meta, align: "left" as const, minWidth: Math.max(meta.minWidth, 240) } : meta;
+  });
   return (
     <StackedTable
       stackBelow={resolvedColumns.length * 90}
-      className={`google-ads-table-shell max-h-[70vh] w-full overflow-y-auto rounded-2xl border ${alwaysVisible ? "" : "hidden md:block"}`}
-      style={{
-        borderColor: "var(--border-subtle)",
-        background: "var(--surface-1)",
-      }}
+      className={`google-ads-table-shell ${gt.shell} w-full ${alwaysVisible ? "" : "hidden md:block"}`}
     >
-      <table className="google-ads-table w-full table-auto border-separate border-spacing-0 text-left text-[13px] tabular-nums">
+      <table className={`google-ads-table ${gt.table} w-full table-auto border-separate border-spacing-0 text-left text-[13px] tabular-nums`}>
         <thead>
           <tr>
             {resolvedColumns.map((column) => (
@@ -2680,33 +1495,39 @@ function NameCell({
   resource,
   note,
   href,
+  status,
 }: {
   title: string;
   id: string;
   resource?: string;
   note?: string;
   href?: string;
+  status?: string;
 }) {
+  const tip = [title, id ? `ID ${id}` : "", resource || ""].filter(Boolean).join("\n");
   return (
-    <td className="max-w-64">
+    <td className={gt.nameCell}>
       {href ? (
-        <RangeLink
-          href={href}
-          onClick={(event) => event.stopPropagation()}
-          className="block break-words text-sm font-bold leading-5 hover:underline"
-          title={title}
-        >
+        <RangeLink href={href} onClick={(event) => event.stopPropagation()} className={gt.name} title={tip}>
           {title || "Unnamed entity"}
         </RangeLink>
       ) : (
-        <strong className="block break-words text-sm leading-5" title={title}>
-          {title || "Unnamed entity"}
-        </strong>
+        <strong className={gt.name} title={tip}>{title || "Unnamed entity"}</strong>
       )}
-      <small>
-        {note ? `${note} · ` : ""}ID {id || "—"}
-      </small>
-      <ResourceName value={resource} />
+      <span className={gt.nameMeta}>
+        {status ? <StatusBadge value={status} /> : null}
+        {note ? <small>{note}</small> : null}
+      </span>
+    </td>
+  );
+}
+/** Spend with a thin bar against the largest spend on the page. */
+function SpendCell({ value, max, note }: { value: number; max: number; note?: string }) {
+  return (
+    <td className={`${gt.spendCell} text-right`}>
+      <strong>{money(value)}</strong>
+      <i aria-hidden="true"><em style={{ width: `${max ? Math.max(value ? 2 : 0, (value / max) * 100) : 0}%` }} /></i>
+      {note ? <small>{note}</small> : null}
     </td>
   );
 }
@@ -2753,6 +1574,7 @@ function useSearchTerms(campaignScope: string) {
 function SearchTermsTable({ campaignScope }: { campaignScope: string }) {
   const { rows, loading, error } = useSearchTerms(campaignScope);
   const sorted = useMemo(() => [...rows].sort((a, b) => b.cost - a.cost), [rows]);
+  const maxTermCost = sorted[0]?.cost ?? 0;
   if (loading) return <LoadingBlock label="Loading search terms" />;
   if (error) return <EmptyState title="Search terms could not load" body={error} />;
   return (
@@ -2761,19 +1583,21 @@ function SearchTermsTable({ campaignScope }: { campaignScope: string }) {
       title="Search terms"
       description="The real searches that triggered your ads. Rows with spend and no conversions are highlighted as possible negative keywords."
     >
-      <DataTable alwaysVisible columns={["Search term", "Matched keyword", "Match type", "Campaign / ad group", "Spend", "Impressions", "Clicks", "CTR", "Conversions"]}>
+      <DataTable alwaysVisible columns={["Search term", "Matched keyword", "Spend", "Clicks", "Conversions"]}>
         {sorted.map((item) => {
           const wasted = item.cost > 0 && !item.conversions;
           return (
-            <tr key={item.id} className="border-b" style={wasted ? { background: "var(--warning-bg)" } : undefined}>
-              <td className="max-w-64"><strong className="block break-words text-sm">{item.term}</strong>{item.status && item.status !== "NONE" && <small>{labelize(item.status)}</small>}</td>
-              <td>{item.matchedKeyword || "—"}</td>
-              <td className="text-center">{labelize(item.matchType)}</td>
-              <td><small>{item.campaignName} · {item.adGroupName}</small></td>
-              <MetricCell value={money(item.cost)} />
-              <MetricCell value={number(item.impressions)} />
-              <MetricCell value={number(item.clicks)} />
-              <MetricCell value={item.impressions ? pct((item.clicks / item.impressions) * 100) : "—"} />
+            <tr key={item.id}>
+              <td className={gt.nameCell}>
+                <strong className={gt.name}>{item.term}</strong>
+                <span className={gt.nameMeta}>
+                  {wasted ? <StatusBadge value="Spent, no conversions" /> : null}
+                  <small>{shortName(item.campaignName)} · {item.adGroupName}{item.status && item.status !== "NONE" ? ` · ${labelize(item.status)}` : ""}</small>
+                </span>
+              </td>
+              <td><strong>{item.matchedKeyword || "—"}</strong><small>{labelize(item.matchType)}</small></td>
+              <SpendCell value={item.cost} max={maxTermCost} />
+              <MetricCell value={number(item.clicks)} note={item.impressions ? `${pct((item.clicks / item.impressions) * 100)} CTR · ${number(item.impressions)} seen` : undefined} />
               <MetricCell value={number(item.conversions)} />
             </tr>
           );
@@ -2799,11 +1623,10 @@ function ConversionsTab({ rows }: { rows: ConversionActionRow[] }) {
       title="Conversions by action"
       description="Which conversion actions Google Ads counted in this range. 'Conversions' are the ones used for bidding; 'All conversions' include secondary actions."
     >
-      <DataTable alwaysVisible columns={["Conversion action", "Category", "Conversions", "Conv. value", "All conversions", "All conv. value"]}>
+      <DataTable alwaysVisible columns={["Conversion action", "Conversions", "Conv. value", "All conversions", "All conv. value"]}>
         {byAction.map((item) => (
-          <tr key={item.actionId} className="border-b">
-            <td><strong className="text-sm">{item.actionName}</strong><small>ID {item.actionId}</small></td>
-            <td className="text-center">{labelize(item.category)}</td>
+          <tr key={item.actionId}>
+            <td className={gt.nameCell}><strong className={gt.name} title={`ID ${item.actionId}`}>{item.actionName}</strong><span className={gt.nameMeta}><small>{labelize(item.category)}</small></span></td>
             <MetricCell value={number(item.conversions)} />
             <MetricCell value={money(item.conversionValue)} />
             <MetricCell value={number(item.allConversions)} />
@@ -2847,31 +1670,6 @@ export default function GoogleAdsWorkspace({
   }, [campaignScope, snapshot]);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const tabScroller = useRef<HTMLDivElement>(null);
-  const [tabOverflow, setTabOverflow] = useState({ left: false, right: false });
-  const updateTabOverflow = useCallback(() => {
-    const node = tabScroller.current;
-    if (!node) return;
-    setTabOverflow({
-      left: node.scrollLeft > 2,
-      right: node.scrollLeft + node.clientWidth < node.scrollWidth - 2,
-    });
-  }, []);
-  useEffect(() => {
-    const node = tabScroller.current;
-    const active = node?.querySelector<HTMLElement>("[aria-current='page']");
-    active?.scrollIntoView({
-      behavior: "smooth",
-      block: "nearest",
-      inline: "center",
-    });
-    const frame = window.requestAnimationFrame(updateTabOverflow);
-    window.addEventListener("resize", updateTabOverflow);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("resize", updateTabOverflow);
-    };
-  }, [activeTab, updateTabOverflow]);
   const open = (entity: SelectedEntity) => {
     const id =
       entity.kind === "campaign"
@@ -2892,94 +1690,33 @@ export default function GoogleAdsWorkspace({
     router.push(withRange(`/google-ads-analytics/${segment}/${encodeURIComponent(id)}`, new URLSearchParams(searchParams.toString())));
   };
   return (
-    <div className="google-ads-workspace w-full min-w-0 max-w-full space-y-5">
-      <div
-        className="relative sticky top-0 z-20 -mx-1 border-b backdrop-blur-xl"
-        style={{
-          background: "color-mix(in srgb, var(--background) 90%, transparent)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div
-          ref={tabScroller}
-          onScroll={updateTabOverflow}
-          className="google-ads-tabs px-1"
-        >
-          <nav
-            aria-label="Google Ads workspace sections"
-            role="tablist"
-            className="flex flex-wrap gap-1 py-2"
-          >
-            {TABS.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                role="tab"
-                onClick={() => setTab(id)}
-                aria-selected={activeTab === id}
-                aria-current={activeTab === id ? "page" : undefined}
-                className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-xs font-bold transition-colors"
-                style={{
-                  color:
-                    activeTab === id
-                      ? "var(--brand-primary-strong)"
-                      : "var(--text-muted)",
-                  background:
-                    activeTab === id
-                      ? "var(--brand-primary-soft)"
-                      : "transparent",
-                }}
-              >
-                <Icon size={14} />
-                {label}
-                {id === "workflow" && (
-                  <span
-                    className="size-1.5 rounded-full"
-                    style={{ background: "var(--warning)" }}
-                  />
-                )}
-              </button>
-            ))}
-          </nav>
-        </div>
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 w-8 transition-opacity"
-          style={{
-            opacity: tabOverflow.left ? 1 : 0,
-            background:
-              "linear-gradient(to right, var(--background), transparent)",
-          }}
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-0 w-8 transition-opacity"
-          style={{
-            opacity: tabOverflow.right ? 1 : 0,
-            background:
-              "linear-gradient(to left, var(--background), transparent)",
-          }}
-        />
-      </div>
+    <div className={`google-ads-workspace ${h.body} w-full min-w-0 max-w-full`}>
+      <nav className={h.tabs} aria-label="Google Ads sections">
+        {TABS.map(({ id, label }) => {
+          const count = id === "campaigns" ? snapshot.campaigns.length
+            : id === "ad-groups" ? snapshot.adGroups.length
+              : id === "ads" ? snapshot.pagination?.total ?? snapshot.ads.length
+                : id === "keywords" ? snapshot.keywords.length : null;
+          return (
+            <button key={id} type="button" className={h.tab} aria-pressed={activeTab === id} aria-current={activeTab === id ? "page" : undefined} onClick={() => setTab(id)}>
+              {label}{count !== null ? <small>{count}</small> : null}{id === "workflow" ? <i className={ao.tabDot} aria-label="Ads waiting for review" /> : null}
+            </button>
+          );
+        })}
+      </nav>
       {campaignScope && activeTab !== "campaigns" && (
-        <div
-          className="flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-xs"
-          style={{ borderColor: "var(--brand-primary)", background: "var(--brand-primary-soft)" }}
-        >
+        <div className={ao.scope}>
           <span style={{ color: "var(--text-muted)" }}>Showing only</span>
           <strong style={{ color: "var(--brand-primary-strong)" }}>
             Campaign: {scopedCampaign?.campaignName ?? campaignScope}
           </strong>
-          <button
-            onClick={() => setTab(activeTab, undefined, null)}
-            className="ml-auto min-h-9 rounded-lg border px-3 font-bold"
-            style={{ borderColor: "var(--border-subtle)", background: "var(--surface-1)" }}
-          >
+          <button type="button" className={h.ghost} style={{ height: 34, marginLeft: "auto" }} onClick={() => setTab(activeTab, undefined, null)}>
             Show all campaigns
           </button>
         </div>
       )}
       {activeTab === "overview" && (
-        <Overview snapshot={snapshot} setTab={setTab} onOpen={open} />
+        <AdsOverview snapshot={snapshot} setTab={setTab} onOpen={open} />
       )}
       {activeTab === "campaigns" && (
         <CampaignsTable

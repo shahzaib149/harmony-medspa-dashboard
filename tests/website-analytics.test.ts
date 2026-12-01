@@ -138,9 +138,14 @@ test("Website Analytics route preserves auth, URL filters, and responsive tables
   assert.match(analyticsClient, /unifiedScreenName/);
   assert.match(client, /searchParams\.get\("days"\)/);
   assert.match(client, /const HARMONY_HOSTNAME = "www\.harmonymedspafl\.com"/);
-  assert.match(client, /md:hidden/);
-  // Desktop tables reflow into stacked rows when they no longer fit, instead of scrolling.
-  assert.match(client, /<StackedTable[^\n]+className="hidden md:block"/);
+  // The report (Overview-style layout) renders the data; its tables reflow on phones instead of scrolling.
+  const report = readFileSync(join(root, "src", "app", "website-analytics", "WebsiteAnalyticsReport.tsx"), "utf8");
+  const reportCss = readFileSync(join(root, "src", "app", "website-analytics", "analytics.module.css"), "utf8");
+  assert.match(client, /<WebsiteAnalyticsReport snapshot=\{snapshot\} \/>/);
+  assert.match(report, /previousTrend/);
+  assert.match(reportCss, /@media \(max-width: 640px\)/);
+  assert.match(reportCss, /\.pgCols > :nth-child\(4\)[^}]*display: none/);
+  assert.match(analyticsClient, /previousTrend: normalizeTrend\(/);
   assert.doesNotMatch(client, /harmony-medspa\.vercel\.app/);
   assert.match(client, /www\.harmonymedspafl\.com/);
   assert.match(client, /Harmony Med Spa FL/);

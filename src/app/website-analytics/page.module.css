@@ -1,0 +1,22 @@
+/* Website Analytics page shell: Overview-style header and states. */
+.page { display: grid; gap: 22px; min-width: 0; }
+.header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 20px; }
+.eyebrowTop { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--brand-primary); }
+.eyebrowTop::before { content: ""; width: 20px; height: 1.5px; background: currentColor; }
+.title { margin: 0; font-family: var(--font-display), Georgia, serif; font-size: clamp(32px, 4vw, 42px); font-weight: 560; letter-spacing: -.025em; line-height: 1.05; color: var(--text-primary); }
+.title em { font-style: italic; font-weight: 500; color: var(--brand-primary); }
+.rangeError { margin: 8px 0 0; font-size: 12.5px; font-weight: 600; color: var(--danger-text); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.through { margin-right: 4px; font-size: 12.5px; color: var(--text-muted); }
+.ghost { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 14px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--surface-1); font-size: 13px; font-weight: 600; color: var(--text-secondary); text-decoration: none; cursor: pointer; transition: color .2s, border-color .2s; }
+.ghost:hover:not(:disabled) { color: var(--text-primary); border-color: color-mix(in srgb, var(--brand-primary) 45%, var(--border-subtle)); }
+.ghost:disabled { opacity: .5; cursor: default; }
+.lockNote { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; background: var(--warning-bg); color: var(--warning-text); font-size: 12.5px; font-weight: 700; }
+.errorBox { display: flex; gap: 12px; padding: 18px 20px; border-radius: 20px; background: var(--danger-bg); color: var(--danger-text); box-shadow: 0 0 0 1px var(--danger-border); }
+.errorBox h2 { margin: 0; font-family: var(--font-display), Georgia, serif; font-size: 20px; font-weight: 560; }
+.errorBox p { margin: 4px 0 12px; font-size: 13.5px; line-height: 1.55; }
+.warnBox { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 16px; border-radius: 14px; background: var(--warning-bg); color: var(--warning-text); font-size: 13px; }
+@media (max-width: 640px) {
+  .actions { width: 100%; }
+  .through { width: 100%; }
+}

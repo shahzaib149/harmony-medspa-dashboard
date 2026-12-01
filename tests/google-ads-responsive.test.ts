@@ -10,11 +10,13 @@ const workspace = read(
 );
 const dashboard = read("src/components/layout/DashboardLayout.tsx");
 const styles = read("src/app/globals.css");
+const tableStyles = read("src/app/google-ads-analytics/components/ads-tables.module.css");
 
 test("Google Ads shell contains horizontal overflow at the table, not page, level", () => {
-  assert.match(dashboard, /min-w-0 max-w-full flex-1 overflow-x-hidden/);
-  // overflow-y-auto also makes overflow-x auto, so wide tables scroll inside the shell.
-  assert.match(workspace, /google-ads-table-shell[^\n]+overflow-y-auto/);
+  assert.match(dashboard, /min-w-0 max-w-full flex-1 overflow-x-(?:hidden|clip)/);
+  // The shell scrolls both ways, so wide tables scroll inside it, not the page.
+  assert.match(workspace, /google-ads-table-shell \$\{gt\.shell\}/);
+  assert.match(tableStyles, /\.shell \{[^}]*overflow: auto/);
   assert.doesNotMatch(workspace, /\b(?:w-screen|100vw)\b/);
   assert.match(styles, /overscroll-behavior: contain/);
 });
@@ -28,13 +30,14 @@ test("primary entity lists render mobile cards and desktop tables", () => {
   ]) {
     assert.match(workspace, new RegExp(`actionLabel="${label}"`));
   }
-  assert.match(workspace, /space-y-3 md:hidden/);
+  assert.match(workspace, /className="grid md:hidden"/);
   assert.match(workspace, /google-ads-table-shell[^\n]+"hidden md:block"/);
 });
 
 test("workspace navigation and filters retain responsive interaction contracts", () => {
-  assert.match(workspace, /scrollIntoView/);
-  assert.match(workspace, /role="tablist"/);
+  // Plain-text tabs (shared campaign header style) that swipe sideways on phones.
+  assert.match(workspace, /<nav className=\{h\.tabs\} aria-label="Google Ads sections">/);
+  assert.match(workspace, /aria-current=\{activeTab === id \? "page" : undefined\}/);
   assert.match(workspace, /min-h-11 items-center/);
   assert.match(workspace, /useDebouncedValue\(search, 300\)/);
   assert.match(workspace, /google-ads-filters:/);

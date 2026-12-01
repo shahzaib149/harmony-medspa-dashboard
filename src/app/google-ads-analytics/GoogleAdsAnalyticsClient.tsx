@@ -20,6 +20,8 @@ import type {
   WorkspaceSnapshot,
 } from "./workspace-types";
 import { DASHBOARD_REFRESH_EVENT } from "@/lib/dashboard-refresh";
+import h from "@/components/campaigns/workspace/campaign-head.module.css";
+import ao from "./components/ads.module.css";
 import DateRangeFilter from "@/components/ui/DateRangeFilter";
 import { dateRangeParams, formatRangeLabel, type DateRangeInput, type ResolvedDateRange } from "@/lib/date-range";
 import { ADS_DATE_PRESETS, ADS_MAX_DAYS, adsRangeQuery, adsSelection, resolveAdsRange } from "@/lib/google/ads-range";
@@ -260,29 +262,20 @@ export async function fetchWorkspaceSnapshot(
 }
 
 /** Where the numbers come from and how fresh they are. */
-function SyncBadge({ snapshot, rangeTo }: { snapshot: WorkspaceSnapshot; rangeTo: string }) {
+function Freshness({ snapshot, rangeTo }: { snapshot: WorkspaceSnapshot; rangeTo: string }) {
   const through = snapshot.sync?.dataThrough ?? null;
   const stale = !through || rangeTo > through;
-  const label = through
-    ? `Airtable · data through ${new Date(`${through}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`
-    : "Airtable · no Make sync recorded";
+  const shortDay = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const nextDay = through ? new Date(Date.parse(`${through}T12:00:00`) + 86_400_000).toISOString().slice(0, 10) : null;
   return (
     <>
-      <span
-        className="flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold"
-        style={{
-          color: stale ? "var(--warning-text)" : "var(--success-text)",
-          background: stale ? "var(--warning-bg)" : "var(--success-bg)",
-        }}
-        title={
-          stale
-            ? "The selected range goes past the last day Make imported. Run the Google Ads scenarios in Make for the missing days."
-            : "Every number on this page comes from the Make to Airtable Google Ads tables."
-        }
-      >
-        {stale ? <WifiOff size={11} /> : <Wifi size={11} />}
-        {label}
+      <span className={ao.fresh} data-stale={stale || undefined}
+        title={stale ? "The selected range goes past the last day Make imported. Run the Google Ads scenarios in Make for the missing days." : "Every number on this page comes from the Make to Airtable Google Ads tables."}>
+        {stale ? <WifiOff size={12} aria-hidden="true" /> : <Wifi size={12} aria-hidden="true" />}
+        {through ? `Data through ${shortDay(through)}` : "No import recorded"}
       </span>
+      {stale && nextDay && nextDay <= rangeTo ? `${shortDay(nextDay)} – ${shortDay(rangeTo)} not imported yet · ` : ""}
+      Last import {snapshot.sync?.lastRunAt ? new Date(snapshot.sync.lastRunAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "unknown"}
     </>
   );
 }
@@ -367,36 +360,24 @@ function AnalyticsInner({ routeTab }: { routeTab?: WorkspaceTab }) {
     [snapshot],
   );
 
+  const runningCampaigns = snapshot ? snapshot.campaigns.filter((c) => c.campaignStatus?.toUpperCase() === "ENABLED").length : 0;
   return (
-    <div className="space-y-5">
-      <header
-        className="flex flex-col gap-4 border-b pb-5 xl:flex-row xl:items-end xl:justify-between"
-        style={{ borderColor: "var(--border-subtle)" }}
-      >
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <p
-              className="text-[10px] font-bold uppercase tracking-[.18em]"
-              style={{ color: "var(--brand-primary-strong)" }}
-            >
-              Harmony acquisition operations
-            </p>
-            {snapshot && <SyncBadge snapshot={snapshot} rangeTo={range.to} />}
-          </div>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
-            Google Ads workspace
+    <div className={h.page}>
+      <header className={h.head} style={{ marginBottom: 26 }}>
+        <div className="min-w-0">
+          <p className={h.eyebrow}>Paid search · Google Ads</p>
+          <h1 className={h.title}>
+            <span>Google Ads</span>
+            {snapshot ? <span className={h.state} data-running={runningCampaigns > 0 || undefined}><i aria-hidden="true" />{runningCampaigns ? `${runningCampaigns} campaign${runningCampaigns === 1 ? "" : "s"} running` : "Nothing running"}</span> : null}
           </h1>
-          <p className="mt-1 text-sm" style={{ color: "var(--text-muted)" }}>
-            {counts}
+          <p className={h.lead}>
+            {range.preset === "custom" || range.preset === "month" ? range.label : formatRangeLabel(range.from, range.to)}
+            {snapshot?.summary?.previousRange ? ` · compared with ${formatRangeLabel(snapshot.summary.previousRange.from, snapshot.summary.previousRange.to)}` : ""}
+            {snapshot ? "" : ` · ${counts}`}
           </p>
-          {snapshot && (
-            <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>
-              {snapshot.accountName} · Last Make run{" "}
-              {snapshot.sync?.lastRunAt ? new Date(snapshot.sync.lastRunAt).toLocaleString() : "unknown"} · {range.preset === "custom" || range.preset === "month" ? range.label : `${range.label} (${formatRangeLabel(range.from, range.to)})`}
-            </p>
-          )}
+          {snapshot ? <p className={h.note}><Freshness snapshot={snapshot} rangeTo={range.to} /></p> : null}
         </div>
-        <div className="flex w-full flex-wrap items-center gap-2 xl:w-auto">
+        <div className={h.headActions}>
           <DateRangeFilter
             size="lg"
             value={rangeSelection}
@@ -405,21 +386,9 @@ function AnalyticsInner({ routeTab }: { routeTab?: WorkspaceTab }) {
             maxDays={ADS_MAX_DAYS}
             label="Google Ads date range"
           />
-          <button
-            onClick={() => void load(true)}
-            disabled={refreshing || loading}
-            className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-bold disabled:opacity-50 sm:flex-none"
-            style={{
-              borderColor: "var(--border-subtle)",
-              background: "var(--surface-1)",
-            }}
-          >
-            {refreshing ? (
-              <Loader2 size={15} className="animate-spin" />
-            ) : (
-              <RefreshCw size={15} />
-            )}
-            Refresh all
+          <button type="button" className={h.ghost} onClick={() => void load(true)} disabled={refreshing || loading}>
+            {refreshing ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
+            Refresh
           </button>
         </div>
       </header>

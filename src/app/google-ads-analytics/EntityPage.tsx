@@ -12,5 +12,5 @@ const LABELS: Record<EntityKind, string> = {
 export default async function EntityPage({ kind, id }: { kind: EntityKind; id: string }) {
   const segment = kind === "campaign" ? "campaigns" : kind === "ad-group" ? "ad-groups" : kind === "ad" ? "ads" : "keywords";
   await requirePageAuth({ next: `/google-ads-analytics/${segment}/${encodeURIComponent(id)}` });
-  return <DashboardLayout title={LABELS[kind]} subtitle="Canonical Google Ads entity, performance history, and relationships"><EntityDetailClient kind={kind} id={id} /></DashboardLayout>;
+  return <DashboardLayout title={LABELS[kind]} titleInPage><EntityDetailClient kind={kind} id={id} /></DashboardLayout>;
 }
