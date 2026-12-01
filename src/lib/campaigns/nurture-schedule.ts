@@ -199,3 +199,34 @@ export function nurtureScheduleInputFromUtc(
     scheduledTimezone,
   };
 }
+
+export const DEFAULT_NURTURE_SEND_TIME = "16:00";
+
+/**
+ * Pre-filled First Send Date/Time for the enrollment dialog: today at 4:00 PM New York
+ * time while that is still at least 30 minutes away, otherwise tomorrow at 4:00 PM.
+ * Staff can still change both; this only stops the dialog from opening blank.
+ */
+export function defaultNurtureStart(now: Date = new Date()): { date: string; time: string } {
+  const [hour, minute] = DEFAULT_NURTURE_SEND_TIME.split(":").map(Number);
+  const nowNy = DateTime.fromJSDate(now).setZone(NURTURE_TIMEZONE);
+  let start = nowNy.set({ hour, minute, second: 0, millisecond: 0 });
+  if (start.diff(nowNy, "minutes").minutes < 30) start = start.plus({ days: 1 });
+  return { date: start.toFormat("yyyy-MM-dd"), time: DEFAULT_NURTURE_SEND_TIME };
+}
+
+/** Plain-language list of what still blocks the "Add to Campaign" button. */
+export function enrollmentBlockers(input: {
+  count: number;
+  hasSchedule: boolean;
+  scheduleError?: string;
+  permission: boolean;
+  newLeadError?: string | null;
+}): string[] {
+  const blockers: string[] = [];
+  if (input.count < 1) blockers.push("select at least one lead");
+  if (input.newLeadError) blockers.push(input.newLeadError);
+  if (!input.hasSchedule) blockers.push(input.scheduleError ? input.scheduleError : "pick a First Send Date and Time");
+  if (!input.permission) blockers.push("tick “SMS permission has been verified”");
+  return blockers;
+}

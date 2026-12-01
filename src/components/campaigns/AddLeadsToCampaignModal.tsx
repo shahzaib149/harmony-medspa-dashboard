@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BulkActionConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
   createNurtureSchedule,
+  defaultNurtureStart,
+  enrollmentBlockers,
   NURTURE_TIMEZONE,
   NurtureScheduleError,
   toNurtureSchedulePayload,
@@ -116,8 +118,8 @@ export default function AddLeadsToCampaignModal({
     [csvRows, setCsvRows] = useState<CsvRow[]>([]),
     [csvSelected, setCsvSelected] = useState<Set<string>>(new Set()),
     [fileName, setFileName] = useState(""),
-    [date, setDate] = useState(""),
-    [time, setTime] = useState("16:00"),
+    [date, setDate] = useState(() => defaultNurtureStart().date),
+    [time, setTime] = useState(() => defaultNurtureStart().time),
     [permission, setPermission] = useState(false),
     [saving, setSaving] = useState(false),
     [confirming, setConfirming] = useState(false),
@@ -213,12 +215,23 @@ export default function AddLeadsToCampaignModal({
         eligibleVisible.some((lead) => selected.has(lead.id)) &&
         !eligibleVisible.every((lead) => selected.has(lead.id));
   }, [eligibleVisible, selected]);
+  // Each time the dialog opens, start from a valid future send time instead of a blank date.
+  useEffect(() => {
+    if (!open) return;
+    const start = defaultNurtureStart();
+    setDate(start.date);
+    setTime(start.time);
+  }, [open]);
   const count =
       tab === "existing" ? selected.size : tab === "new" ? 1 : csvSelected.size,
-    ready =
-      count > 0 &&
-      Boolean(scheduleState.schedule && permission) &&
-      (tab !== "new" || !rowError(newLead));
+    blockers = enrollmentBlockers({
+      count,
+      hasSchedule: Boolean(scheduleState.schedule),
+      scheduleError: scheduleState.error,
+      permission,
+      newLeadError: tab === "new" ? rowError(newLead) || null : null,
+    }),
+    ready = blockers.length === 0;
   const update = (key: keyof NewLead, value: string) =>
     setNewLead((current) => ({ ...current, [key]: value }));
   async function parseCsv(file: File) {
@@ -478,7 +491,18 @@ export default function AddLeadsToCampaignModal({
               )}
             </div>
             <footer className="mobile-safe-bottom flex shrink-0 flex-col gap-2 border-t border-(--border-subtle) p-4 min-[380px]:flex-row min-[380px]:items-center min-[380px]:justify-between sm:p-5">
-              <p className="text-sm text-(--text-muted)">{count} selected</p>
+              <div className="text-sm text-(--text-muted)">
+                <p>{count} selected</p>
+                {!ready && (
+                  <p role="status" className="mt-0.5 text-xs text-(--warning-text)">
+                    To continue: {blockers.join(" · ")}
+                    {" "}
+                    <button type="button" className="font-bold underline" onClick={() => document.getElementById("nurture-schedule")?.scrollIntoView({ behavior: "smooth", block: "center" })}>
+                      Show
+                    </button>
+                  </p>
+                )}
+              </div>
               <button
                 disabled={!ready || saving}
                 onClick={() => setConfirming(true)}
@@ -958,7 +982,7 @@ function Schedule({
   onPermission: (v: boolean) => void;
 }) {
   return (
-    <div className="mt-5 grid gap-4 rounded-2xl border border-(--border-subtle) p-4 sm:grid-cols-4">
+    <div id="nurture-schedule" className="mt-5 grid gap-4 rounded-2xl border border-(--border-subtle) p-4 sm:grid-cols-4">
       <div>
         <p className="text-[10px] uppercase text-(--text-muted)">Campaign</p>
         <p className="text-sm text-(--text-primary)">14-Day Nurture</p>

@@ -55,6 +55,36 @@ export function sequenceFormula(sequences: string[]) {
   return parts.length === 1 ? parts[0] : `OR(${parts.join(",")})`;
 }
 
+export const SPEED_TO_LEAD_SEQUENCE = "Speed-to-Lead";
+
+/**
+ * Promo landing pages (Black Friday, future holiday offers) answer new leads with their
+ * own instant reply instead of the Speed-to-Lead message. Those rows keep their promo
+ * Sequence, but their step ends in "Instant" (e.g. "BF-Instant"), and they are the
+ * lead's first response, so the Speed-to-Lead campaign counts them too.
+ */
+export function isInstantReplyStep(step: string | null | undefined) {
+  return /(^|[-\s])Instant$/i.test((step ?? "").trim());
+}
+
+/** Whether a Message Log row belongs to the campaign identified by `campaignSequence`. */
+export function messageInCampaign(
+  message: { sequence: string | null; sequenceStep: string | null },
+  campaignSequence: string | undefined,
+) {
+  if (!campaignSequence) return false;
+  if (message.sequence === campaignSequence) return true;
+  return campaignSequence === SPEED_TO_LEAD_SEQUENCE && isInstantReplyStep(message.sequenceStep);
+}
+
+/** Airtable formula: rows of these sequences, plus promo instant replies when Speed-to-Lead is asked for. */
+export function campaignMessagesFormula(sequences: string[]) {
+  const base = sequenceFormula(sequences);
+  if (!sequences.includes(SPEED_TO_LEAD_SEQUENCE)) return base;
+  const instant = `REGEX_MATCH({Sequence Step}&'','(^|[-\\s])[Ii]nstant$')`;
+  return `OR(${base},${instant})`;
+}
+
 /** Query for Message Log filtered by formula, limited to the given fields. */
 export function messageLogQuery(formula: string, fields = MESSAGE_LOG_FIELDS) {
   const params = new URLSearchParams({ filterByFormula: formula });

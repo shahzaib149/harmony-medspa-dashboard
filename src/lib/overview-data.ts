@@ -12,6 +12,7 @@ import { isAirtableConfigured } from "@/lib/airtable/config";
 import { countsAsRealLead, isNotALead } from "@/lib/leads/classification";
 import { callsNeedingDetails, withCallOpportunities } from "@/lib/leads/call-overview";
 import { listCalls } from "@/lib/leads/call-store";
+import { SPEED_TO_LEAD_SEQUENCE, messageInCampaign } from "@/lib/campaigns/message-log";
 import { requireRole } from "@/lib/auth/requireRole";
 import { createServiceClient } from "@/lib/supabase/server";
 import type {
@@ -529,7 +530,7 @@ function campaignHealthFor(
     };
   };
 
-  const speedMessages = messages.filter((message) => message.sequence === "Speed-to-Lead");
+  const speedMessages = messages.filter((message) => messageInCampaign(message, SPEED_TO_LEAD_SEQUENCE));
   const processedIds = new Set(speedMessages.map((message) => message.leadId).filter(Boolean));
   const speedLeads = leads.filter(
     (lead) =>
@@ -580,7 +581,7 @@ function averageSpeedSeconds(leads: Lead[], messages: Message[]) {
   const firstMessage = new Map<string, number>();
   messages.forEach((message) => {
     if (
-      message.sequence !== "Speed-to-Lead" ||
+      !messageInCampaign(message, SPEED_TO_LEAD_SEQUENCE) ||
       !message.leadId ||
       message.status !== "successful"
     )

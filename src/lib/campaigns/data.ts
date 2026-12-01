@@ -2,7 +2,7 @@ import { listRecords, linkedIds, mapLead, textField } from "@/lib/airtable/leads
 import { CAMPAIGNS, getCampaign } from "@/lib/campaigns/registry";
 import { isCampaignDateToday } from "@/lib/campaigns/campaign-date";
 import {
-  MESSAGE_LOG_FIELDS, MESSAGE_LOG_FIELDS_WITH_BODY, dateValue, mapMessageLog, messageLogQuery, sequenceFormula,
+  MESSAGE_LOG_FIELDS, MESSAGE_LOG_FIELDS_WITH_BODY, dateValue, mapMessageLog, campaignMessagesFormula, messageInCampaign, messageLogQuery,
 } from "@/lib/campaigns/message-log";
 import { bustCache, withCache } from "@/lib/server-cache";
 import type { CampaignSummary, NurtureEnrollment } from "@/lib/types/campaigns";
@@ -20,7 +20,7 @@ export async function campaignData(options: { sequences?: string[]; withBody?: b
   const [leadRecords, enrollmentRecords, messageRecords] = await Promise.all([
     listRecords("Leads"),
     listRecords("Nurture Enrollments"),
-    listRecords("Message Log", messageLogQuery(sequenceFormula(sequences), options.withBody ? MESSAGE_LOG_FIELDS_WITH_BODY : MESSAGE_LOG_FIELDS)),
+    listRecords("Message Log", messageLogQuery(campaignMessagesFormula(sequences), options.withBody ? MESSAGE_LOG_FIELDS_WITH_BODY : MESSAGE_LOG_FIELDS)),
   ]);
   const leads = leadRecords.map(mapLead);
   const leadMap = new Map(leads.map((lead) => [lead.id, lead]));
@@ -35,7 +35,7 @@ export async function campaignData(options: { sequences?: string[]; withBody?: b
 
 export function summarizeCampaigns(data: Awaited<ReturnType<typeof campaignData>>): CampaignSummary[] {
   return CAMPAIGNS.map((definition): CampaignSummary => {
-    const messages = data.messages.filter((message) => message.sequence === definition.sequence);
+    const messages = data.messages.filter((message) => messageInCampaign(message, definition.sequence));
     if (definition.slug === "14-day-nurture") {
       const active = data.enrollments.filter((item) => item.status === "Active").length;
       const completed = data.enrollments.filter((item) => item.status === "Completed").length;

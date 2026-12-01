@@ -1,0 +1,60 @@
+<!doctype html>
+<!--
+  Patient promo email (holiday specials, segment sends).
+  Use in the Mandrill "Send a message" body as "html", and keep a plain-text copy in "text"
+  so both versions go out. Replace the {{...}} placeholders with Make mappings:
+    {{first_name}}        contact first name (fall back to "there" when blank)
+    {{preheader}}         one line shown in the inbox preview
+    {{headline}}          e.g. "12 Days of Christmas at Harmony"
+    {{body_html}}         1–3 short paragraphs, <p> tags allowed
+    {{cta_url}}           the offer page (UTM-tagged)
+    {{cta_label}}         e.g. "See today's offer"
+    {{unsubscribe_url}}   the contact's own unsubscribe link
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>{{headline}}</title>
+  </head>
+  <body style="margin:0;padding:0;background:#fbf7f0;color:#1f2326;font-family:Georgia,'Times New Roman',serif;">
+    <div style="display:none;max-height:0;overflow:hidden;">{{preheader}}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#fbf7f0;">
+      <tr>
+        <td align="center" style="padding:24px 12px;">
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e8dfcf;border-radius:14px;overflow:hidden;">
+            <tr><td style="height:4px;background:#a97813;font-size:0;line-height:0;">&nbsp;</td></tr>
+            <tr>
+              <td style="padding:28px 32px 8px;text-align:center;">
+                <p style="margin:0;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:#a97813;font-family:Arial,sans-serif;">Harmony Med Spa · Sarasota</p>
+                <h1 style="margin:12px 0 0;font-size:28px;line-height:1.25;font-weight:normal;color:#1f2326;">{{headline}}</h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:16px 32px 8px;font-family:Arial,sans-serif;font-size:16px;line-height:1.6;color:#33393d;">
+                <p style="margin:0 0 14px;">Hi {{first_name}},</p>
+                {{body_html}}
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding:12px 32px 28px;">
+                <a href="{{cta_url}}" style="display:inline-block;background:#a97813;color:#ffffff;text-decoration:none;font-family:Arial,sans-serif;font-size:16px;font-weight:bold;padding:14px 28px;border-radius:10px;">{{cta_label}}</a>
+                <p style="margin:16px 0 0;font-family:Arial,sans-serif;font-size:14px;color:#5b6266;">
+                  Prefer to talk? Call or text <a href="tel:+19419238990" style="color:#a97813;">(941) 923-8990</a>
+                  or <a href="https://na02.patientnow.com/HARMONYMEDSPA_OnlineBooking.aspx" style="color:#a97813;">book online</a>.
+                </p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:18px 32px;border-top:1px solid #eee6d8;font-family:Arial,sans-serif;font-size:12px;line-height:1.5;color:#7a7f82;text-align:center;">
+                Harmony Med Spa · 2184 Gulf Gate Dr., Unit B, Sarasota, FL 34231<br />
+                You're receiving this because you're a Harmony Med Spa patient or asked to hear about our offers.
+                <a href="{{unsubscribe_url}}" style="color:#7a7f82;">Unsubscribe</a>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
