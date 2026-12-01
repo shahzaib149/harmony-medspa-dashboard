@@ -5,6 +5,9 @@ import { blogWordCount, slugifyBlogKeyword, validateBlog } from "@/lib/blogs/seo
 import { blogTransitionError, parseBlogStatus } from "@/lib/blogs/lifecycle";
 import type { BlogContentBlock, BlogImageBlock, BlogInput, BlogRecord, BlogStatus, BlogSummary } from "@/lib/blogs/types";
 import { resilientFetch } from "@/lib/network/resilient-fetch";
+import { bustCache, withCache } from "@/lib/server-cache";
+
+const BLOG_LIST_CACHE_KEY = "blogs:list";
 
 const BASE_ID = process.env.AIRTABLE_BLOGS_BASE_ID?.trim() || AIRTABLE_LEADS_BASE_ID;
 const TABLE = process.env.AIRTABLE_BLOGS_TABLE_ID?.trim()
@@ -223,6 +226,8 @@ async function blogFetch(path: string, init: RequestInit = {}) {
         signal: AbortSignal.timeout(10_000),
       },
     );
+    // Any write clears the shared list so the next read shows it.
+    if (method !== "GET") bustCache(BLOG_LIST_CACHE_KEY);
     if (!RETRYABLE.has(response.status) || attempt === 2 || method !== "GET") return response;
     await response.body?.cancel().catch(() => undefined);
     await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
@@ -255,6 +260,11 @@ export async function listBlogs(): Promise<BlogRecord[]> {
     offset = data.offset || "";
   } while (offset);
   return records.map(mapBlogRecord).sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+}
+
+/** The library list for the dashboard: one shared Airtable read every 20 seconds, however many people have Blogs open. */
+export function listBlogsCached(): Promise<BlogRecord[]> {
+  return withCache(BLOG_LIST_CACHE_KEY, 20, listBlogs);
 }
 
 export async function getBlog(id: string) {

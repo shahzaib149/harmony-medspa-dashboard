@@ -4,7 +4,7 @@
 import lx from "@/components/leads/leads.module.css";
 import { LoadingRegion, Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import {
   AlertCircle,
   Activity,
@@ -1003,43 +1003,39 @@ export default function LeadsClient() {
     setSelectedLead(filtered[0]);
   }, [isDesktop, filtered, selectedLead, deepLinkLeadId]);
 
-  function renderLeadDetails(inline: boolean) {
-    return (
-        <LeadDetailsModal
-          lead={selectedLead}
-          duplicate={selectedLead ? isDuplicateLead(selectedLead) : false}
-          onClose={() => {
-            setSelectedLead(null);
-            if (deepLinkLeadId) updateQuery({ lead: null }, { resetPagination: false });
-          }}
-          onStatusChange={(updated) => {
-            applyLeadUpdate(updated);
-            void reloadRowsAndSummary();
-          }}
-          canUpdate={canUpdateLeads}
-          canDelete={canDeleteLeads}
-          onDelete={(lead) => void deleteLead(lead)}
-          getAuthHeaders={getAuthHeaders}
-          onLeadUpdate={(updated) => {
-            setLeads((current) =>
-              current.map((item) => (item.id === updated.id ? updated : item)),
-            );
-            setSelectedLead(updated);
-            showToast("success", "Lead updated");
-            void reloadRowsAndSummary();
-          }}
-          onAddToCampaign={role === "admin" ? setCampaignLead : undefined}
-          onNotify={(lead) => void notifyHayden(lead)}
-          notifying={selectedLead ? notifyingHayden.has(selectedLead.id) : false}
-          notified={selectedLead ? notifiedHayden.has(selectedLead.id) : false}
-          onReclassify={(lead, leadType) => void reclassifyLead(lead, leadType)}
-          reclassifying={reclassifying}
-          inline={inline}
-          onToggleReplied={(lead) => void changeReplied(lead, !lead.replied)}
-          replyBusy={selectedLead ? updatingReplied.has(selectedLead.id) : false}
-        />
-    );
-  }
+  // Plain props object (not a render function), so React's compiler can see handlers only run on events.
+  const leadDetailsProps = {
+    lead: selectedLead,
+    duplicate: selectedLead ? isDuplicateLead(selectedLead) : false,
+    onClose: () => {
+      setSelectedLead(null);
+      if (deepLinkLeadId) updateQuery({ lead: null }, { resetPagination: false });
+    },
+    onStatusChange: (updated) => {
+      applyLeadUpdate(updated);
+      void reloadRowsAndSummary();
+    },
+    canUpdate: canUpdateLeads,
+    canDelete: canDeleteLeads,
+    onDelete: (lead) => void deleteLead(lead),
+    getAuthHeaders: getAuthHeaders,
+    onLeadUpdate: (updated) => {
+      setLeads((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      setSelectedLead(updated);
+      showToast("success", "Lead updated");
+      void reloadRowsAndSummary();
+    },
+    onAddToCampaign: role === "admin" ? setCampaignLead : undefined,
+    onNotify: (lead) => void notifyHayden(lead),
+    notifying: selectedLead ? notifyingHayden.has(selectedLead.id) : false,
+    notified: selectedLead ? notifiedHayden.has(selectedLead.id) : false,
+    onReclassify: (lead, leadType) => void reclassifyLead(lead, leadType),
+    reclassifying: reclassifying,
+    onToggleReplied: (lead) => void changeReplied(lead, !lead.replied),
+    replyBusy: selectedLead ? updatingReplied.has(selectedLead.id) : false,
+  } satisfies Omit<ComponentProps<typeof LeadDetailsModal>, "inline">;
 
   async function changeReplied(lead: Lead, replied: boolean) {
     if (!canUpdateLeads || updatingReplied.has(lead.id)) return;
@@ -1906,7 +1902,7 @@ export default function LeadsClient() {
               })}
             </div>
             <div className={lx.inboxPane}>
-              {isDesktop && selectedLead ? renderLeadDetails(true) : (
+              {isDesktop && selectedLead ? <LeadDetailsModal {...leadDetailsProps} inline /> : (
                 <p className={lx.inboxEmpty}>Select a lead to see the details.</p>
               )}
             </div>
@@ -2142,7 +2138,7 @@ export default function LeadsClient() {
         </nav>
       )}
 
-      {!isDesktop && renderLeadDetails(false)}
+      {!isDesktop && <LeadDetailsModal {...leadDetailsProps} inline={false} />}
       {role === "admin" && <AddLeadsToCampaignModal
         open={Boolean(campaignLead)}
         initialLeadId={campaignLead?.id}

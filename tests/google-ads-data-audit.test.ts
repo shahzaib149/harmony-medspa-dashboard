@@ -59,9 +59,10 @@ test("campaign UI omits bidding and incomplete ads do not render fake previews",
 });
 test("lead source display includes campaign and ad-group attribution", () => {
   const api = read("src/lib/leads/map-lead.ts");
-  const client = read("src/app/leads/LeadsClient.tsx");
+  // The lead detail panel lives in LeadUi.tsx since the Leads inbox redesign.
+  const client = read("src/components/leads/LeadUi.tsx");
   assert.match(api, /utmAdGroup: str\(r\.fields, "UTM Ad Group"/);
   // Readable names from the campaign registry (src/lib/google/campaign-registry.ts).
-  assert.match(client, /Campaign: \{adCampaignLabel\(lead\.utmCampaign\)\}/);
-  assert.match(client, /Ad group: \{adGroupLabel\(lead\.utmAdGroup\)\}/);
+  assert.match(client, /\["Campaign", lead\.utmCampaign \? withCode\(adCampaignLabel\(lead\.utmCampaign\)/);
+  assert.match(client, /\["Ad group", lead\.utmAdGroup \? withCode\(adGroupLabel\(lead\.utmAdGroup\)/);
 });

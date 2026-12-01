@@ -37,7 +37,13 @@ import {
   PROMPT_CATEGORIES,
 } from "@/lib/aeo/visibility";
 import { REFERRER_CLASSES } from "@/lib/aeo/referrer-classification";
-import { AiLeadsChart, MentionRateChart, SourceDonut } from "./AeoCharts";
+import dynamic from "next/dynamic";
+
+// recharts is large; the report text paints first and the charts follow.
+const chartLoading = () => <div style={{ minHeight: 220 }} aria-hidden="true" />;
+const MentionRateChart = dynamic(() => import("./AeoCharts").then((m) => m.MentionRateChart), { ssr: false, loading: chartLoading });
+const AiLeadsChart = dynamic(() => import("./AeoCharts").then((m) => m.AiLeadsChart), { ssr: false, loading: chartLoading });
+const SourceDonut = dynamic(() => import("./AeoCharts").then((m) => m.SourceDonut), { ssr: false, loading: chartLoading });
 import { ENGINE_COLORS } from "./engine-colors";
 import PromptResultsTable from "./PromptResultsTable";
 import s from "./aeo.module.css";

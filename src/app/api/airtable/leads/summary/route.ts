@@ -13,6 +13,7 @@ import {
   type LeadSummaryRecord,
 } from "@/lib/leads/summary";
 import { normalizeLeadView } from "@/lib/leads/view";
+import { withCache } from "@/lib/server-cache";
 
 const TABLE_NAME = "Leads";
 const SUMMARY_FIELDS = [
@@ -112,7 +113,8 @@ export async function GET(request: Request) {
   try {
     const [records, latestLead, sourceRecords] = await Promise.all([
       listRecords(TABLE_NAME, filteredParams),
-      latestAirtableLead(),
+      // "leads:" prefix: every lead write already clears it.
+      withCache("leads:latest", 30, latestAirtableLead),
       // Unfiltered, so the source picker never shrinks to the current selection.
       listRecords(TABLE_NAME, new URLSearchParams([["fields[]", "Source"]])),
     ]);

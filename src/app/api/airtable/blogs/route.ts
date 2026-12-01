@@ -1,5 +1,5 @@
 import { logAuditEvent } from "@/lib/audit/log-audit-event";
-import { createBlog, BlogStorageError, blogSummary, listBlogs } from "@/lib/airtable/blogs";
+import { createBlog, BlogStorageError, blogSummary, listBlogs, listBlogsCached } from "@/lib/airtable/blogs";
 import { authErrorResponse, requireRole } from "@/lib/auth/requireRole";
 import { notifyPublicBlogWebsite } from "@/lib/blogs/publication";
 
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const blogs = await listBlogs();
+    const blogs = new URL(request.url).searchParams.get("refresh") === "1" ? await listBlogs() : await listBlogsCached();
     return Response.json(
       { blogs: blogs.map(blogSummary), count: blogs.length },
       { headers: { "Cache-Control": "no-store, max-age=0" } },
