@@ -1,6 +1,13 @@
 import { DateTime } from "luxon";
 
+// Airtable key for this campaign (enrollments are filtered by it). Never rename: change DEFAULT_CAMPAIGN_LABEL instead.
 export const DEFAULT_CAMPAIGN = "September Reactivation 2026";
+/** What staff see for this campaign everywhere in the dashboard. */
+export const DEFAULT_CAMPAIGN_LABEL = "Dormant Reactivation";
+/** Display name for a campaign value stored in Airtable. */
+export function campaignLabel(name: string) {
+  return name === DEFAULT_CAMPAIGN ? DEFAULT_CAMPAIGN_LABEL : name;
+}
 export const CLINIC_ZONE = "America/New_York";
 // Reactivation is email-only. Older enrollments may still carry SMS step names.
 export const EMAIL_STEPS = ["Step 1 Email", "Step 2 Email", "Step 3 Email"] as const;

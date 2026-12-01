@@ -6,7 +6,7 @@ import { DateTime } from "luxon";
 import { CalendarClock, Download, Plus, RefreshCw, Search, Users, X, XCircle } from "lucide-react";
 import { Toast } from "@/components/ui/Toast";
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
-import { DEFAULT_CAMPAIGN, CLINIC_ZONE, MAX_ENROLL, MAX_PER_DAY, staggeredSendAt, currentEnrollment, exclusionReasons, nextClinicSend, clinicSendISO, type Patient, type Workspace, type EnrollmentResult } from "@/lib/reactivation/model";
+import { DEFAULT_CAMPAIGN, campaignLabel, CLINIC_ZONE, MAX_ENROLL, MAX_PER_DAY, staggeredSendAt, currentEnrollment, exclusionReasons, nextClinicSend, clinicSendISO, type Patient, type Workspace, type EnrollmentResult } from "@/lib/reactivation/model";
 import PatientDialog from "./PatientDialog";
 import AddPatients from "./AddPatients";
 import PatientDrawer from "./PatientDrawer";
@@ -46,9 +46,9 @@ function journey(p: Patient): { label: string; tone: "out" | "booked" | "active"
   if (p.optedOut) return { label: "Unsubscribed", tone: "out" };
   if (p.status === "Booked") return { label: "Booked", tone: "booked" };
   const current = currentEnrollment(p);
-  if (current) return { label: `${current.status} · ${current.currentStep || current.campaign}`, tone: current.status === "Active" ? "active" : "paused" };
+  if (current) return { label: `${current.status} · ${current.currentStep || campaignLabel(current.campaign)}`, tone: current.status === "Active" ? "active" : "paused" };
   const last = [...p.enrollments].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
-  const short = (campaign: string) => campaign.replace(/\s*Reactivation\s*\d{4}$/i, " emails");
+  const short = (campaign: string) => campaignLabel(campaign).replace(/\s*Reactivation\s*\d{4}$/i, " emails");
   if (last) return last.status === "Completed" ? { label: `Finished ${short(last.campaign)}`, tone: "done" } : { label: `${last.status} · ${short(last.campaign)}`, tone: "stopped" };
   return { label: "Never contacted", tone: "new" };
 }
@@ -180,7 +180,7 @@ export default function DormantPatients({ initial, initialError, canManage, canD
     return (
       <>
         <button type="button" className={d.primary} disabled={reasons.length > 0 || busy} onClick={() => enrollOne(patient.id)} title={reasons.length ? "Can’t invite: " + reasons.join("; ") : undefined}>
-          <Plus size={14} />Invite to {campaign || DEFAULT_CAMPAIGN}
+          <Plus size={14} />Invite to {campaignLabel(campaign || DEFAULT_CAMPAIGN)}
         </button>
         {reasons.length > 0 && <span className={d.cantInvite}>Can’t invite: {reasons.join("; ")}</span>}
       </>
@@ -312,7 +312,7 @@ export default function DormantPatients({ initial, initialError, canManage, canD
       <PatientDialog open={modal} onClose={() => { if (!busy) setModal(false); }} title="Review reactivation invitation" eyebrow="Plan the next conversation" busy={busy} footer={<><button className={s.button} disabled={busy} onClick={() => setModal(false)}>Cancel</button><button className={s.button + " " + s.primary} disabled={busy || !eligibleCount || !validSend || !campaign || Boolean(reviewError) || selected.size > MAX_ENROLL || !validPerDay || data?.unsubscribeReady === false} onClick={enroll}>{busy ? "Inviting…" : "Invite " + eligibleCount.toLocaleString("en-US") + (eligibleCount === 1 ? " patient" : " patients")}</button></>}>
         {data?.unsubscribeReady === false && <p role="alert" className={s.notice + " " + s.warning}><strong>Invitations are blocked:</strong> unsubscribe links aren’t configured on the server yet, so emails would go out with a broken unsubscribe link. Add REACTIVATION_UNSUBSCRIBE_SECRET in the hosting settings and redeploy.</p>}
         <p className={s.muted}>{selectedPatients.length} selected · <strong>{eligibleCount} eligible</strong> · {excluded.length} excluded</p>
-        <label className={s.label}>Campaign<select className={s.input} disabled={busy} value={campaign} onChange={(e) => setCampaign(e.target.value)}>{data?.campaigns.map((c) => <option key={c}>{c}</option>)}</select></label>
+        <label className={s.label}>Campaign<select className={s.input} disabled={busy} value={campaign} onChange={(e) => setCampaign(e.target.value)}>{data?.campaigns.map((c) => <option key={c} value={c}>{campaignLabel(c)}</option>)}</select></label>
         <label className={s.label}>First Send At · America/New_York<input className={s.input} type="datetime-local" value={send} disabled={busy} onChange={(e) => { setNow(currentTime()); setSend(e.target.value); }} /></label>
         <label className={s.label}>Patients per day · optional<input className={s.input} type="number" min={1} max={MAX_PER_DAY} step={1} inputMode="numeric" placeholder="Leave blank to start everyone at the same time" value={perDay} disabled={busy} onChange={(e) => setPerDay(e.target.value)} /></label>
         {!validPerDay && <p role="alert" className={s.notice + " " + s.warning}>Enter a whole number from 1 to {count(MAX_PER_DAY)}, or leave it blank.</p>}
@@ -335,7 +335,7 @@ export default function DormantPatients({ initial, initialError, canManage, canD
             if (!canManage) return null;
             const current = currentEnrollment(patient);
             const reasons = exclusionReasons(patient, campaign || DEFAULT_CAMPAIGN).filter((r) => r !== "Already active in this campaign");
-            return current ? <p className={s.notice}>Enrolled in {current.campaign} · {current.currentStep}</p> : <><button className={s.button + " " + s.primary} disabled={reasons.length > 0 || busy} onClick={() => enrollOne(patient.id)}><Plus size={15} />Invite to {campaign || DEFAULT_CAMPAIGN}</button>{reasons.length > 0 && <p className={s.muted}>Can’t invite: {reasons.join("; ")}.</p>}</>;
+            return current ? <p className={s.notice}>Enrolled in {campaignLabel(current.campaign)} · {current.currentStep}</p> : <><button className={s.button + " " + s.primary} disabled={reasons.length > 0 || busy} onClick={() => enrollOne(patient.id)}><Plus size={15} />Invite to {campaignLabel(campaign || DEFAULT_CAMPAIGN)}</button>{reasons.length > 0 && <p className={s.muted}>Can’t invite: {reasons.join("; ")}.</p>}</>;
           }}
         />
       )}

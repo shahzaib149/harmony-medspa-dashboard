@@ -3,7 +3,7 @@
 import type { CampaignSummary } from "@/lib/types/campaigns";
 import { BLACK_FRIDAY_NAME, BLACK_FRIDAY_PATH, type BlackFridayCampaignSummary } from "@/lib/black-friday/campaign";
 import { GIFT_CARDS_NAME, GIFT_CARDS_PATH, type GiftCardCampaignSummary } from "@/lib/gift-cards/campaign";
-import { DEFAULT_CAMPAIGN } from "@/lib/reactivation/model";
+import { DEFAULT_CAMPAIGN_LABEL } from "@/lib/reactivation/model";
 import { REACTIVATION_PATH, type ReactivationCampaignSummary } from "@/lib/reactivation/campaign";
 
 export type CardIcon = "zap" | "branch" | "sparkles" | "gift" | "heart";
@@ -88,7 +88,7 @@ export function reactivationStatus(r: ReactivationCampaignSummary | null) {
 export function reactivationCard(r: ReactivationCampaignSummary | null): CampaignCardModel {
   const m = r?.metrics;
   return {
-    key: "reactivation", name: DEFAULT_CAMPAIGN, description: REACTIVATION_DESCRIPTION, href: REACTIVATION_PATH, status: reactivationStatus(r), type: "Manual Enrollment",
+    key: "reactivation", name: DEFAULT_CAMPAIGN_LABEL, description: REACTIVATION_DESCRIPTION, href: REACTIVATION_PATH, status: reactivationStatus(r), type: "Manual Enrollment",
     channels: ["Email"], chips: [], accent: ACCENTS.reactivation, icon: "heart",
     headline: { value: m?.total ?? 0, label: (m?.total ?? 0) === 1 ? "patient" : "patients" },
     ring: { percent: percent(m?.completed ?? 0, m?.total ?? 0), label: "completed" },

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { DateTime } from "luxon";
 import { CalendarCheck, MailX, MessageCircleReply, RefreshCw, Trash2 } from "lucide-react";
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
-import { CLINIC_ZONE, type Patient, type PatientMessage } from "@/lib/reactivation/model";
+import { CLINIC_ZONE, campaignLabel, type Patient, type PatientMessage } from "@/lib/reactivation/model";
 import { MessageCard } from "./PatientDrawer";
 import { DeletePatientDialog } from "./DeletePatientButton";
 import d from "./dormant.module.css";
@@ -133,7 +133,7 @@ export default function PatientPanel({ patientId, canManage, canDelete, onChange
           {enrollments.map((e) => (
             <article key={e.id} className={d.enrollment} data-state={e.status.toLowerCase()}>
               <div className={d.enrollmentTop}>
-                <b>{e.campaign}</b>
+                <b>{campaignLabel(e.campaign)}</b>
                 <span className={d.state}>{e.status}</span>
               </div>
               <p className={d.step}>{e.currentStep || "No step recorded"}</p>

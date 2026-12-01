@@ -6,7 +6,7 @@ import { MoreHorizontal, RefreshCw, Trash2, UserMinus, UserPlus, HeartHandshake,
 import { CampaignHead, CampaignTabs, campaignHead as h } from "@/components/campaigns/workspace/CampaignHead";
 import { formatCampaignDate } from "@/lib/campaigns/campaign-date";
 import type { ReactivationCampaignData } from "@/lib/reactivation/campaign";
-import { EMAIL_STEPS, deliveryState, stepNumber, type Enrollment, type PatientMessage } from "@/lib/reactivation/model";
+import { EMAIL_STEPS, campaignLabel, deliveryState, stepNumber, type Enrollment, type PatientMessage } from "@/lib/reactivation/model";
 import PatientDialog from "./PatientDialog";
 import { DeletePatientDialog } from "./DeletePatientButton";
 import PatientDrawer, { MessageCard } from "./PatientDrawer";
@@ -66,7 +66,7 @@ export default function ReactivationCampaign({initial,initialError,canManage,can
   return <div className={h.page}>
     <CampaignHead
       eyebrow="Patient retention · Email · Manual enrollment"
-      title={data.campaign}
+      title={campaignLabel(data.campaign)}
       status={cardStatus}
       description="Bring patients back with a three-step email follow-up. Enrollments, upcoming sends, conversations and recorded outcomes in one place."
       note={<>Last activity {date(data.lastActivity)} · updated {date(data.generatedAt)}</>}
