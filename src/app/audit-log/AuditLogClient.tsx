@@ -35,6 +35,7 @@ const AREAS = [
   { key: "leads", label: "Leads", category: "leads", result: "" },
   { key: "campaigns", label: "Campaigns", category: "campaigns", result: "" },
   { key: "messages", label: "Messages", category: "communications", result: "" },
+  { key: "blogs", label: "Blogs", category: "blogs", result: "" },
   { key: "staff", label: "Staff & sign-ins", category: "users,authentication", result: "" },
   { key: "failed", label: "Failed", category: "", result: "failed" },
 ] as const;
@@ -53,6 +54,9 @@ const ACTION_LABEL: Record<string, string> = {
   lead_created: "Added a lead", lead_updated: "Edited a lead", lead_status_changed: "Changed a lead status", lead_gift_card_status_changed: "Changed a gift card status",
   lead_replied_changed: "Changed replied", lead_classification_overridden: "Changed a lead type", lead_deleted: "Deleted a lead", leads_imported: "Imported leads", leads_exported: "Exported leads",
   campaign_enrollment_started: "Started a campaign", campaign_enrollment_stopped: "Stopped a campaign", campaign_enrollment_removed: "Removed from a campaign", campaign_step_changed: "Changed a campaign step",
+  blog_created: "Created a blog draft", blog_updated: "Edited a blog", blog_published: "Published a blog", blog_deleted: "Deleted a blog",
+  blog_archived: "Archived a blog", blog_restored: "Restored a blog", blog_submitted_for_review: "Sent a blog for review", blog_returned_to_draft: "Returned a blog to draft",
+  blog_launch_drafts_imported: "Imported blog drafts",
   clinic_metrics_updated: "Updated clinic numbers", audit_logs_exported: "Exported the audit log", action_failed: "Action failed",
 };
 const ACTIONS = Object.keys(ACTION_LABEL);
