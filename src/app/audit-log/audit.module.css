@@ -170,9 +170,9 @@
   .row, .tab::after { transition: none; }
 }
 
-/* Blogs tab: history read from the blog library. */
-.blogHead { margin: 26px 4px 0; }
-.blogHead h2 { margin: 0; font-family: var(--font-display), Georgia, serif; font-size: 19px; font-weight: 560; color: var(--text-primary); }
-.blogHead p { margin: 4px 0 0; max-width: 640px; font-size: 13px; color: var(--text-muted); }
+/* Blog steps read from each article's saved dates, merged into the feed. */
 a.row { text-decoration: none; color: inherit; }
 .blogTitle { font-weight: 600; color: var(--text-primary); }
+.fromLibrary { background: none; border: 1px dashed var(--border-subtle); color: var(--text-muted); font-weight: 600; }
+.moreBlogs { display: inline-flex; align-items: center; gap: 6px; margin: 14px 4px 0; padding: 0; border: 0; background: none; font-size: 13px; font-weight: 700; color: var(--brand-primary); cursor: pointer; }
+.moreBlogs:hover { text-decoration: underline; text-underline-offset: 3px; }

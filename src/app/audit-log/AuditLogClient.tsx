@@ -264,7 +264,29 @@ export default function AuditLogClient() {
   const detailsController = useRef<AbortController | null>(null);
   const hasLoaded = useRef(false);
   const isDesktop = useIsDesktop();
-  const { photoById } = useTeam();
+  const { team, photoById, photoFor } = useTeam();
+  const [blogRows, setBlogRows] = useState<BlogRow[] | null>(null);
+  const [blogError, setBlogError] = useState("");
+  const [blogShown, setBlogShown] = useState(40);
+  const wantsBlogs = area === "all" || area === "blogs";
+
+  // The blog library is read once, the first time a tab that shows blog history opens.
+  useEffect(() => {
+    if (!wantsBlogs || blogRows !== null) return;
+    const abort = new AbortController();
+    fetch("/api/airtable/blogs", { signal: abort.signal })
+      .then(async (response) => {
+        const body = await response.json() as { blogs?: BlogRow[]; error?: string };
+        if (!response.ok) throw new Error(body.error || "Blog history could not be loaded.");
+        setBlogRows(body.blogs ?? []);
+      })
+      .catch((caught) => {
+        if (caught instanceof DOMException && caught.name === "AbortError") return;
+        setBlogRows([]);
+        setBlogError(caught instanceof Error ? caught.message : "Blog history could not be loaded.");
+      });
+    return () => abort.abort();
+  }, [wantsBlogs, blogRows]);
 
   const areaFilter = AREAS.find((item) => item.key === area)!;
   const queryFilters = useMemo(() => ({
@@ -297,7 +319,7 @@ export default function AuditLogClient() {
   }, [page, pageSize, queryFilters]);
   useEffect(() => { void load(); return () => controller.current?.abort(); }, [load]);
 
-  const change = (key: keyof Filters, value: string) => { setFilters((current) => ({ ...current, [key]: value })); if (key !== "search") setPage(1); };
+  const change = (key: keyof Filters, value: string) => { setFilters((current) => ({ ...current, [key]: value })); setBlogShown(40); if (key !== "search") setPage(1); };
 
   function chooseRange(key: string) {
     setRange(key);
@@ -356,15 +378,62 @@ export default function AuditLogClient() {
     window.location.assign(`/api/audit-logs?${params}`);
   };
 
+  // Blog history that fits this page: same filters, and only the stretch of time this page of audit entries covers.
+  const blogFeed = useMemo(() => {
+    if (!wantsBlogs || !blogRows?.length) return { shown: [] as BlogEvent[], total: 0 };
+    if (filters.role || filters.action || filters.resourceType || (filters.result && filters.result !== "success") || (filters.category && filters.category !== "blogs")) return { shown: [], total: 0 };
+    const person = filters.user ? team.find((member) => member.id === filters.user)?.full_name?.toLowerCase() ?? "\u0000" : "";
+    const term = debouncedSearch.toLowerCase();
+    const times = data.items.map((item) => Date.parse(item.created_at));
+    const upper = page > 1 && times.length ? Math.max(...times) : Infinity;
+    const lower = data.hasNextPage && times.length ? Math.min(...times) : -Infinity;
+    const recorded = data.items.filter((item) => item.category === "blogs");
+    const matches = blogEvents(blogRows).filter((event) => {
+      if (event.time > upper || event.time < lower) return false;
+      const day = clinicDateValue(event.at);
+      if (filters.dateFrom && day < filters.dateFrom) return false;
+      if (filters.dateTo && day > filters.dateTo) return false;
+      if (person && event.who.toLowerCase() !== person) return false;
+      if (term && !`${event.title} ${event.who} ${event.verb}`.toLowerCase().includes(term)) return false;
+      // Once a change is recorded for real, the copy read from the article's dates steps aside.
+      return !recorded.some((item) => item.resource_id === event.id && Math.abs(Date.parse(item.created_at) - event.time) < SAME_MOMENT);
+    });
+    return { shown: matches.slice(0, blogShown), total: matches.length };
+  }, [wantsBlogs, blogRows, filters, team, debouncedSearch, data.items, data.hasNextPage, page, blogShown]);
+
   const days = useMemo(() => {
-    const result: { label: string; groups: FeedItem[] }[] = [];
-    for (const group of groupEntries(data.items)) {
-      const label = dayLabel(group.entries[0].created_at, now);
+    const rows: DayRow[] = [
+      ...groupEntries(data.items).map((group) => ({ kind: "audit" as const, time: Date.parse(group.entries[0].created_at), group })),
+      ...blogFeed.shown.map((event) => ({ kind: "blog" as const, time: event.time, event })),
+    ].sort((x, y) => y.time - x.time);
+    const result: { label: string; rows: DayRow[] }[] = [];
+    for (const row of rows) {
+      const label = dayLabel(new Date(row.time).toISOString(), now);
       const last = result[result.length - 1];
-      if (last?.label === label) last.groups.push(group); else result.push({ label, groups: [group] });
+      if (last?.label === label) last.rows.push(row); else result.push({ label, rows: [row] });
     }
     return result;
-  }, [data.items, now]);
+  }, [data.items, blogFeed.shown, now]);
+
+  const isStaff = (name: string) => team.some((member) => member.full_name?.toLowerCase() === name.toLowerCase());
+  const renderBlog = (event: BlogEvent) => {
+    const who = event.who || "";
+    const staff = who && isStaff(who);
+    return (
+      <Link key={event.key} href={`/blogs/${event.id}`} className={a.row}>
+        <PersonAvatar name={who || event.title} src={staff ? photoFor(who) : null} size={34} />
+        <span className={a.rowText}>
+          <span className={a.sentence}>
+            {who ? <><b>{staff ? who.split(" ")[0] : who} </b>{event.verb} </> : null}
+            <span className={a.blogTitle}>{event.title}</span>
+            {who ? null : <> was {event.verb}</>}
+          </span>
+          <span className={a.rowMeta}><span className={a.chip}>Blogs</span><span className={a.chip}>{event.status}</span><span className={`${a.chip} ${a.fromLibrary}`} title="Read from the article's saved dates">From blog history</span></span>
+        </span>
+        <span className={a.time}>{formatClinicTime(event.at)}</span>
+      </Link>
+    );
+  };
 
   const renderRow = (entry: Entry, nested = false) => (
     <button key={entry.id} type="button" className={`${a.row} ${nested ? a.nested : ""}`} aria-pressed={selected?.id === entry.id} onClick={() => setRequested(entry)}>
@@ -403,7 +472,7 @@ export default function AuditLogClient() {
       <div className={a.bar}>
         <nav className={a.tabs} aria-label="Activity area">
           {AREAS.map((item) => (
-            <button key={item.key} type="button" className={a.tab} aria-pressed={area === item.key} onClick={() => { setArea(item.key); setPage(1); }}>
+            <button key={item.key} type="button" className={a.tab} aria-pressed={area === item.key} onClick={() => { setArea(item.key); setPage(1); setBlogShown(40); }}>
               {item.label}{item.key === "failed" && !loading ? <small>{summary.failed}</small> : null}
             </button>
           ))}
@@ -447,14 +516,17 @@ export default function AuditLogClient() {
           {refreshing && <span className={a.updating}><Loader2 size={13} className="animate-spin" /> Updating</span>}
           {loading ? (
             <LoadingRegion label="Loading activity" className="mt-6 grid gap-3">{[0, 1, 2, 3, 4, 5].map((item) => <Skeleton key={item} className="h-14 w-full rounded-2xl" />)}</LoadingRegion>
-          ) : !error && data.items.length === 0 ? (
-            area === "blogs" ? null : <div className={a.empty}><h2>No activity matches</h2><p>Try another area, clear a filter, or widen the time range.</p></div>
+          ) : !error && data.items.length === 0 && !blogFeed.shown.length ? (
+            wantsBlogs && blogRows === null ? <LoadingRegion label="Loading blog history" className="mt-6 grid gap-3">{[0, 1, 2].map((item) => <Skeleton key={item} className="h-14 w-full rounded-2xl" />)}</LoadingRegion>
+              : <div className={a.empty}><h2>No activity matches</h2><p>Try another area, clear a filter, or widen the time range.</p></div>
           ) : (
             days.map((day) => (
               <div key={day.label} className={a.day}>
                 <h2 className={a.dayLabel}>{day.label}</h2>
                 <div className={a.list}>
-                  {day.groups.map((group) => {
+                  {day.rows.map((row) => {
+                    if (row.kind === "blog") return renderBlog(row.event);
+                    const group = row.group;
                     const lead = group.entries[0];
                     if (group.entries.length === 1) return renderRow(lead);
                     const open = expanded.has(group.key);
@@ -486,7 +558,12 @@ export default function AuditLogClient() {
             ))
           )}
 
-          {area === "blogs" && !loading ? <BlogHistory search={debouncedSearch} dateFrom={filters.dateFrom} dateTo={filters.dateTo} now={now} hasAuditEntries={data.items.length > 0} /> : null}
+          {blogError && wantsBlogs ? <div role="alert" className={a.error}><span><AlertCircle size={16} /> {blogError}</span></div> : null}
+          {blogFeed.total > blogFeed.shown.length ? (
+            <button type="button" className={a.moreBlogs} onClick={() => setBlogShown((count) => count + 40)}>
+              Show {Math.min(40, blogFeed.total - blogFeed.shown.length)} more blog steps <ChevronDown size={13} />
+            </button>
+          ) : null}
 
           {!loading && !error && data.total > 0 && (
             <nav className={a.pager} aria-label="Audit log pages">
@@ -521,13 +598,15 @@ export default function AuditLogClient() {
 }
 
 /* ── Blog library history ─────────────────────────────────────────────────────
-   Blog drafts are mostly added straight to Airtable by the blog assistant, which never writes to the
-   audit log. This reads the real dates kept on each article so the Blogs tab shows what happened. */
+   Until Dec 2026 the audit table refused the "blogs" category, so dashboard blog changes were never
+   recorded, and drafts added straight to Airtable never write audit entries at all. These events are
+   read from each article's saved dates and merged into the feed. */
 
-type BlogEvent = { key: string; at: string; who: string; verb: string; title: string; id: string; status: string };
 type BlogRow = { id: string; title: string; status: string; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string; publishedAt: string | null };
+type BlogEvent = { key: string; at: string; time: number; who: string; verb: string; title: string; id: string; status: string };
 
 const BLOG_STATUS_VERB: Record<string, string> = { Draft: "edited the draft", "In Review": "sent for review", Published: "updated", Archived: "archived" };
+const SAME_MOMENT = 2 * 60_000;
 
 function blogEvents(blogs: BlogRow[]): BlogEvent[] {
   const events: BlogEvent[] = [];
@@ -535,88 +614,18 @@ function blogEvents(blogs: BlogRow[]): BlogEvent[] {
     const created = Date.parse(blog.createdAt);
     const published = blog.publishedAt ? Date.parse(blog.publishedAt) : NaN;
     const updated = Date.parse(blog.updatedAt);
-    if (Number.isFinite(created)) events.push({ key: `${blog.id}-c`, at: blog.createdAt, who: blog.createdBy, verb: "added a draft", title: blog.title, id: blog.id, status: blog.status });
-    if (Number.isFinite(published)) events.push({ key: `${blog.id}-p`, at: blog.publishedAt!, who: blog.updatedBy, verb: "published", title: blog.title, id: blog.id, status: blog.status });
-    // A later save is its own step unless it is the creation or the publish moment.
-    if (Number.isFinite(updated) && updated - created > 120_000 && !(Number.isFinite(published) && Math.abs(updated - published) < 120_000)) {
-      events.push({ key: `${blog.id}-u`, at: blog.updatedAt, who: blog.updatedBy, verb: BLOG_STATUS_VERB[blog.status] ?? "edited", title: blog.title, id: blog.id, status: blog.status });
+    const base = { title: blog.title, id: blog.id, status: blog.status };
+    if (Number.isFinite(created)) events.push({ ...base, key: `${blog.id}-c`, at: blog.createdAt, time: created, who: blog.createdBy, verb: "added a draft" });
+    if (Number.isFinite(published)) {
+      // Airtable keeps only the last editor, so credit them only when that save was the publish itself.
+      const byLastEditor = Number.isFinite(updated) && Math.abs(updated - published) < SAME_MOMENT;
+      events.push({ ...base, key: `${blog.id}-p`, at: blog.publishedAt!, time: published, who: byLastEditor ? blog.updatedBy : "", verb: "published" });
+    }
+    if (Number.isFinite(updated) && updated - created > SAME_MOMENT && !(Number.isFinite(published) && Math.abs(updated - published) < SAME_MOMENT)) {
+      events.push({ ...base, key: `${blog.id}-u`, at: blog.updatedAt, time: updated, who: blog.updatedBy, verb: BLOG_STATUS_VERB[blog.status] ?? "edited" });
     }
   }
-  return events.sort((x, y) => y.at.localeCompare(x.at));
+  return events.sort((x, y) => y.time - x.time);
 }
 
-function BlogHistory({ search, dateFrom, dateTo, now, hasAuditEntries }: { search: string; dateFrom: string; dateTo: string; now: number; hasAuditEntries: boolean }) {
-  const [blogs, setBlogs] = useState<BlogRow[] | null>(null);
-  const [error, setError] = useState("");
-  const [shown, setShown] = useState(40);
-  useEffect(() => {
-    const abort = new AbortController();
-    fetch("/api/airtable/blogs", { cache: "no-store", signal: abort.signal })
-      .then(async (response) => {
-        const body = await response.json() as { blogs?: BlogRow[]; error?: string };
-        if (!response.ok) throw new Error(body.error || "The blog library could not be loaded.");
-        setBlogs(body.blogs ?? []);
-      })
-      .catch((caught) => {
-        if (caught instanceof DOMException && caught.name === "AbortError") return;
-        setBlogs([]);
-        setError(caught instanceof Error ? caught.message : "The blog library could not be loaded.");
-      });
-    return () => abort.abort();
-  }, []);
-
-  const events = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return blogEvents(blogs ?? []).filter((event) => {
-      const day = clinicDateValue(event.at);
-      if (dateFrom && day < dateFrom) return false;
-      if (dateTo && day > dateTo) return false;
-      return !term || event.title.toLowerCase().includes(term) || event.who.toLowerCase().includes(term) || event.verb.includes(term);
-    });
-  }, [blogs, search, dateFrom, dateTo]);
-
-  const days = useMemo(() => {
-    const result: { label: string; items: BlogEvent[] }[] = [];
-    for (const event of events.slice(0, shown)) {
-      const label = dayLabel(event.at, now);
-      const last = result[result.length - 1];
-      if (last?.label === label) last.items.push(event); else result.push({ label, items: [event] });
-    }
-    return result;
-  }, [events, shown, now]);
-
-  if (blogs === null) return <LoadingRegion label="Loading blog history" className="mt-6 grid gap-3">{[0, 1, 2].map((item) => <Skeleton key={item} className="h-14 w-full rounded-2xl" />)}</LoadingRegion>;
-  if (error) return <div role="alert" className={a.error}><span><AlertCircle size={16} /> {error}</span></div>;
-
-  return (
-    <section aria-label="Blog library history">
-      <div className={a.blogHead}>
-        <h2>{hasAuditEntries ? "Earlier, from the blog library" : "From the blog library"}</h2>
-        <p>{events.length.toLocaleString()} {events.length === 1 ? "step" : "steps"} across {(blogs ?? []).length} articles, read from each article&apos;s saved dates. Blog changes made in the dashboard from now on also appear as audit entries.</p>
-      </div>
-      {!events.length ? (
-        <div className={a.empty}><h2>No blog activity matches</h2><p>Try another search or widen the time range.</p></div>
-      ) : days.map((day) => (
-        <div key={day.label} className={a.day}>
-          <h2 className={a.dayLabel}>{day.label}</h2>
-          <div className={a.list}>
-            {day.items.map((event) => {
-              const who = event.who || "Blog assistant";
-              return (
-                <Link key={event.key} href={`/blogs/${event.id}`} className={a.row}>
-                  <PersonAvatar name={who} size={34} />
-                  <span className={a.rowText}>
-                    <span className={a.sentence}><b>{who.split(" ")[0]} </b>{event.verb} <span className={a.blogTitle}>{event.title}</span></span>
-                    <span className={a.rowMeta}><span className={a.chip}>Blogs</span><span className={a.chip}>{event.status}</span></span>
-                  </span>
-                  <span className={a.time}>{formatClinicTime(event.at)}</span>
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-      {events.length > shown ? <button type="button" className={a.showAll} onClick={() => setShown((count) => count + 40)}>Show {Math.min(40, events.length - shown)} more <ChevronDown size={13} /></button> : null}
-    </section>
-  );
-}
+type DayRow = { kind: "audit"; time: number; group: FeedItem } | { kind: "blog"; time: number; event: BlogEvent };
