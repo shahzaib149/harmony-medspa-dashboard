@@ -397,6 +397,8 @@ export function blogSummary(blog: BlogRecord): BlogSummary {
     updatedAt: blog.updatedAt,
     publishedAt: blog.publishedAt,
     updatedBy: blog.updatedBy,
+    createdAt: blog.createdAt,
+    createdBy: blog.createdBy,
     excerpt: blog.excerpt,
     coverImage: blog.content.find((block): block is BlogImageBlock => block.type === "image")?.url || null,
     wordCount: blogWordCount(blog.content),

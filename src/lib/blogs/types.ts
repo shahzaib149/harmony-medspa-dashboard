@@ -81,6 +81,8 @@ export type BlogSummary = Pick<
   | "updatedAt"
   | "publishedAt"
   | "updatedBy"
+  | "createdAt"
+  | "createdBy"
   | "excerpt"
 > & { wordCount: number; coverImage: string | null };
 

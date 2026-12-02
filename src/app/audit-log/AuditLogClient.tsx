@@ -448,7 +448,7 @@ export default function AuditLogClient() {
           {loading ? (
             <LoadingRegion label="Loading activity" className="mt-6 grid gap-3">{[0, 1, 2, 3, 4, 5].map((item) => <Skeleton key={item} className="h-14 w-full rounded-2xl" />)}</LoadingRegion>
           ) : !error && data.items.length === 0 ? (
-            <div className={a.empty}><h2>No activity matches</h2><p>Try another area, clear a filter, or widen the time range.</p></div>
+            area === "blogs" ? null : <div className={a.empty}><h2>No activity matches</h2><p>Try another area, clear a filter, or widen the time range.</p></div>
           ) : (
             days.map((day) => (
               <div key={day.label} className={a.day}>
@@ -486,6 +486,8 @@ export default function AuditLogClient() {
             ))
           )}
 
+          {area === "blogs" && !loading ? <BlogHistory search={debouncedSearch} dateFrom={filters.dateFrom} dateTo={filters.dateTo} now={now} hasAuditEntries={data.items.length > 0} /> : null}
+
           {!loading && !error && data.total > 0 && (
             <nav className={a.pager} aria-label="Audit log pages">
               <span>Showing {data.visibleFrom}–{data.visibleTo} of {data.total.toLocaleString()}</span>
@@ -515,5 +517,106 @@ export default function AuditLogClient() {
         </div>
       )}
     </div>
+  );
+}
+
+/* ── Blog library history ─────────────────────────────────────────────────────
+   Blog drafts are mostly added straight to Airtable by the blog assistant, which never writes to the
+   audit log. This reads the real dates kept on each article so the Blogs tab shows what happened. */
+
+type BlogEvent = { key: string; at: string; who: string; verb: string; title: string; id: string; status: string };
+type BlogRow = { id: string; title: string; status: string; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string; publishedAt: string | null };
+
+const BLOG_STATUS_VERB: Record<string, string> = { Draft: "edited the draft", "In Review": "sent for review", Published: "updated", Archived: "archived" };
+
+function blogEvents(blogs: BlogRow[]): BlogEvent[] {
+  const events: BlogEvent[] = [];
+  for (const blog of blogs) {
+    const created = Date.parse(blog.createdAt);
+    const published = blog.publishedAt ? Date.parse(blog.publishedAt) : NaN;
+    const updated = Date.parse(blog.updatedAt);
+    if (Number.isFinite(created)) events.push({ key: `${blog.id}-c`, at: blog.createdAt, who: blog.createdBy, verb: "added a draft", title: blog.title, id: blog.id, status: blog.status });
+    if (Number.isFinite(published)) events.push({ key: `${blog.id}-p`, at: blog.publishedAt!, who: blog.updatedBy, verb: "published", title: blog.title, id: blog.id, status: blog.status });
+    // A later save is its own step unless it is the creation or the publish moment.
+    if (Number.isFinite(updated) && updated - created > 120_000 && !(Number.isFinite(published) && Math.abs(updated - published) < 120_000)) {
+      events.push({ key: `${blog.id}-u`, at: blog.updatedAt, who: blog.updatedBy, verb: BLOG_STATUS_VERB[blog.status] ?? "edited", title: blog.title, id: blog.id, status: blog.status });
+    }
+  }
+  return events.sort((x, y) => y.at.localeCompare(x.at));
+}
+
+function BlogHistory({ search, dateFrom, dateTo, now, hasAuditEntries }: { search: string; dateFrom: string; dateTo: string; now: number; hasAuditEntries: boolean }) {
+  const [blogs, setBlogs] = useState<BlogRow[] | null>(null);
+  const [error, setError] = useState("");
+  const [shown, setShown] = useState(40);
+  useEffect(() => {
+    const abort = new AbortController();
+    fetch("/api/airtable/blogs", { cache: "no-store", signal: abort.signal })
+      .then(async (response) => {
+        const body = await response.json() as { blogs?: BlogRow[]; error?: string };
+        if (!response.ok) throw new Error(body.error || "The blog library could not be loaded.");
+        setBlogs(body.blogs ?? []);
+      })
+      .catch((caught) => {
+        if (caught instanceof DOMException && caught.name === "AbortError") return;
+        setBlogs([]);
+        setError(caught instanceof Error ? caught.message : "The blog library could not be loaded.");
+      });
+    return () => abort.abort();
+  }, []);
+
+  const events = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return blogEvents(blogs ?? []).filter((event) => {
+      const day = clinicDateValue(event.at);
+      if (dateFrom && day < dateFrom) return false;
+      if (dateTo && day > dateTo) return false;
+      return !term || event.title.toLowerCase().includes(term) || event.who.toLowerCase().includes(term) || event.verb.includes(term);
+    });
+  }, [blogs, search, dateFrom, dateTo]);
+
+  const days = useMemo(() => {
+    const result: { label: string; items: BlogEvent[] }[] = [];
+    for (const event of events.slice(0, shown)) {
+      const label = dayLabel(event.at, now);
+      const last = result[result.length - 1];
+      if (last?.label === label) last.items.push(event); else result.push({ label, items: [event] });
+    }
+    return result;
+  }, [events, shown, now]);
+
+  if (blogs === null) return <LoadingRegion label="Loading blog history" className="mt-6 grid gap-3">{[0, 1, 2].map((item) => <Skeleton key={item} className="h-14 w-full rounded-2xl" />)}</LoadingRegion>;
+  if (error) return <div role="alert" className={a.error}><span><AlertCircle size={16} /> {error}</span></div>;
+
+  return (
+    <section aria-label="Blog library history">
+      <div className={a.blogHead}>
+        <h2>{hasAuditEntries ? "Earlier, from the blog library" : "From the blog library"}</h2>
+        <p>{events.length.toLocaleString()} {events.length === 1 ? "step" : "steps"} across {(blogs ?? []).length} articles, read from each article&apos;s saved dates. Blog changes made in the dashboard from now on also appear as audit entries.</p>
+      </div>
+      {!events.length ? (
+        <div className={a.empty}><h2>No blog activity matches</h2><p>Try another search or widen the time range.</p></div>
+      ) : days.map((day) => (
+        <div key={day.label} className={a.day}>
+          <h2 className={a.dayLabel}>{day.label}</h2>
+          <div className={a.list}>
+            {day.items.map((event) => {
+              const who = event.who || "Blog assistant";
+              return (
+                <Link key={event.key} href={`/blogs/${event.id}`} className={a.row}>
+                  <PersonAvatar name={who} size={34} />
+                  <span className={a.rowText}>
+                    <span className={a.sentence}><b>{who.split(" ")[0]} </b>{event.verb} <span className={a.blogTitle}>{event.title}</span></span>
+                    <span className={a.rowMeta}><span className={a.chip}>Blogs</span><span className={a.chip}>{event.status}</span></span>
+                  </span>
+                  <span className={a.time}>{formatClinicTime(event.at)}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+      {events.length > shown ? <button type="button" className={a.showAll} onClick={() => setShown((count) => count + 40)}>Show {Math.min(40, events.length - shown)} more <ChevronDown size={13} /></button> : null}
+    </section>
   );
 }
