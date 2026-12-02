@@ -9,7 +9,7 @@ export default async function EditBlogPage({ params }: { params: Promise<{ recor
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL;
 
   return (
-    <DashboardLayout title="Edit blog article" subtitle="Update the article and review its technical SEO package.">
+    <DashboardLayout title="Blogs" subtitle="Update the article and review its technical SEO package." titleInPage>
       <BlogEditor
         mode="edit"
         recordId={recordId}

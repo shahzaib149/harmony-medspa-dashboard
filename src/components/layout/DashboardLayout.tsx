@@ -171,7 +171,7 @@ export default function DashboardLayout({
           </div>
         </header>
 
-        <div className="w-full min-w-0 max-w-full overflow-x-hidden px-4 py-5 max-[340px]:px-3 md:px-6 md:py-6 lg:px-8">
+        <div className="w-full min-w-0 max-w-full overflow-x-clip px-4 py-5 max-[340px]:px-3 md:px-6 md:py-6 lg:px-8">
           {children}
         </div>
       </main>

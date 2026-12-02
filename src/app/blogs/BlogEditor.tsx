@@ -1,6 +1,5 @@
 "use client";
 
-
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,9 +10,8 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
-  BookOpenText,
   Check,
-  ChevronRight,
+  ChevronDown,
   CircleHelp,
   Code2,
   Eye,
@@ -50,6 +48,7 @@ import {
 } from "@/lib/blogs/types";
 import BlogImage from "@/app/blogs/BlogImage";
 import { useBlogLifecycle } from "@/app/blogs/useBlogLifecycle";
+import e from "./editor.module.css";
 
 type Props = {
   mode: "new" | "edit";
@@ -87,18 +86,25 @@ const EMPTY_BLOG: BlogInput = {
   ctaUrl: "",
 };
 
-const BLOCK_OPTIONS: Array<{ type: BlogBlockType; label: string; Icon: typeof Type }> = [
-  { type: "paragraph", label: "Paragraph", Icon: Type },
-  { type: "heading2", label: "Heading 2", Icon: Heading2 },
-  { type: "heading3", label: "Heading 3", Icon: Heading3 },
-  { type: "bulleted-list", label: "Bullets", Icon: List },
-  { type: "numbered-list", label: "Numbered", Icon: ListOrdered },
-  { type: "quote", label: "Quote", Icon: MessageSquareQuote },
-  { type: "image", label: "Image", Icon: ImagePlus },
-  { type: "faq", label: "Frequently asked questions", Icon: CircleHelp },
+const BLOCK_OPTIONS: Array<{ type: BlogBlockType; label: string; short: string; Icon: typeof Type }> = [
+  { type: "paragraph", label: "Paragraph", short: "Text", Icon: Type },
+  { type: "heading2", label: "Heading", short: "H2", Icon: Heading2 },
+  { type: "heading3", label: "Subheading", short: "H3", Icon: Heading3 },
+  { type: "bulleted-list", label: "Bullets", short: "List", Icon: List },
+  { type: "numbered-list", label: "Numbered", short: "Steps", Icon: ListOrdered },
+  { type: "quote", label: "Quote", short: "Quote", Icon: MessageSquareQuote },
+  { type: "image", label: "Image", short: "Image", Icon: ImagePlus },
+  { type: "faq", label: "Frequently asked questions", short: "FAQ", Icon: CircleHelp },
 ];
 
 const ARTICLE_BLOCK_OPTIONS = BLOCK_OPTIONS.filter(({ type }) => type !== "faq");
+
+const SECTIONS = [
+  { id: "brief", label: "Brief" },
+  { id: "article", label: "Article" },
+  { id: "next-step", label: "Next step" },
+  { id: "search", label: "Search & sharing" },
+] as const;
 
 function newId() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -151,76 +157,62 @@ function recordToInput(record: BlogRecord): BlogInput {
   };
 }
 
-function FieldLabel({ children, optional }: { children: React.ReactNode; optional?: boolean }) {
+function statusTone(status: BlogStatus) {
+  if (status === "Published") return e.live;
+  if (status === "In Review") return e.review;
+  if (status === "Archived") return e.archived;
+  return e.draft;
+}
+
+function Label({ children, optional, hint }: { children: React.ReactNode; optional?: boolean; hint?: React.ReactNode }) {
   return (
-    <span className="mb-1.5 block text-xs font-extrabold" style={{ color: "var(--text-secondary)" }}>
-      {children}{optional && <span className="ml-1 font-medium" style={{ color: "var(--text-muted)" }}>(optional)</span>}
+    <span className={e.label}>
+      <span>{children}{optional && <em> optional</em>}</span>
+      {hint ? <small>{hint}</small> : null}
     </span>
   );
 }
 
-function Panel({
-  eyebrow,
-  title,
-  description,
-  className = "",
-  children,
-}: {
-  eyebrow?: string;
-  title: string;
-  description?: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
+/** Character count with a thin meter that turns amber past the limit. */
+function Count({ value, max, min }: { value: number; max: number; min?: number }) {
+  const over = value > max;
+  const short = typeof min === "number" && value > 0 && value < min;
   return (
-    <section className={`blog-editor-panel ${className}`.trim()}>
-      <header className="blog-panel-header">
-        {eyebrow && <p className="blog-eyebrow">{eyebrow}</p>}
-        <h2 className="blog-panel-title">{title}</h2>
-        {description && <p className="blog-panel-description">{description}</p>}
-      </header>
-      <div className="blog-panel-body">{children}</div>
-    </section>
+    <span className={e.count} data-over={over || undefined} data-short={short || undefined}>
+      <i aria-hidden="true"><b style={{ width: `${Math.min(100, (value / max) * 100)}%` }} /></i>
+      {value}/{max}
+    </span>
   );
 }
 
-function EditorialRunway({ blog, wordCount }: { blog: BlogInput; wordCount: number }) {
-  const stages = [
-    {
-      label: "Brief",
-      detail: "Keyword, title, excerpt",
-      complete: Boolean(blog.primaryKeyword.trim() && blog.title.trim() && blog.excerpt.trim()),
-    },
-    {
-      label: "Write",
-      detail: "Manual article draft",
-      complete: wordCount > 0,
-    },
-    {
-      label: "Optimize",
-      detail: "SEO fields and URL",
-      complete: Boolean(blog.seoTitle.trim() && blog.metaDescription.trim() && blog.slug.trim()),
-    },
-    {
-      label: "Publish",
-      detail: "Manual confirmation",
-      complete: blog.status === "Published",
-    },
-  ];
-  const current = stages.findIndex((stage) => !stage.complete);
-
+function SectionHead({ number, title, lead }: { number: string; title: string; lead: string }) {
   return (
-    <nav className="blog-editorial-runway" aria-label="Article workflow">
+    <header className={e.sectionHead}>
+      <span className={e.sectionNumber}>{number}</span>
+      <div>
+        <h2>{title}</h2>
+        <p>{lead}</p>
+      </div>
+    </header>
+  );
+}
+
+/** Sticky step bar: shows how far the article is and jumps to each part. */
+function StepBar({ steps, active, onSelect }: { steps: Array<{ id: string; label: string; done: boolean }>; active: string; onSelect: (id: string) => void }) {
+  const done = steps.filter((step) => step.done).length;
+  return (
+    <nav className={e.steps} aria-label="Article sections">
+      <span className={e.stepsTrack} aria-hidden="true"><i style={{ width: `${(done / steps.length) * 100}%` }} /></span>
       <ol>
-        {stages.map((stage, index) => {
-          const state = stage.complete ? "complete" : index === current ? "current" : "upcoming";
-          return (
-            <li key={stage.label} data-state={state} aria-current={state === "current" ? "step" : undefined}>
-              <span className="blog-runway-marker" aria-hidden="true">{stage.complete ? <Check size={14} /> : String(index + 1).padStart(2, "0")}</span>
-              <span className="blog-runway-copy"><strong>{stage.label}</strong><small>{stage.detail}</small></span>
-            </li>
-          );
-        })}
+        {steps.map((step, index) => (
+          <li key={step.id}>
+            <a href={`#${step.id}`} onClick={() => onSelect(step.id)} aria-current={active === step.id ? "location" : undefined} data-done={step.done || undefined}>
+              <span className={e.stepMark} aria-hidden="true">{step.done ? <Check size={11} strokeWidth={3} /> : index + 1}</span>
+              {step.label}
+              <span className="sr-only">{step.done ? " (complete)" : " (not complete)"}</span>
+            </a>
+          </li>
+        ))}
       </ol>
     </nav>
   );
@@ -244,7 +236,6 @@ function ContentBlockEditor({
   onRemove: () => void;
 }) {
   const option = BLOCK_OPTIONS.find((item) => item.type === block.type) || BLOCK_OPTIONS[0];
-  const { Icon } = option;
 
   function updateFaqItem(itemIndex: number, field: "question" | "answer", value: string) {
     if (block.type !== "faq") return;
@@ -272,110 +263,103 @@ function ContentBlockEditor({
     });
   }
 
+  if (block.type === "faq") {
+    const complete = block.items.filter((item) => item.question.trim() && item.answer.trim()).length;
+    return (
+      <section className={e.faq} aria-label="Frequently asked questions">
+        <header className={e.faqHead}>
+          <div>
+            <h3>Questions patients ask</h3>
+            <p>Short, direct answers. Three to six questions works well for readers and answer engines.</p>
+          </div>
+          <span className={e.faqCount} data-good={complete >= 3 || undefined}>{complete} of {block.items.length} answered</span>
+        </header>
+        <ol className={e.faqList}>
+          {block.items.map((item, itemIndex) => (
+            <li key={item.id} className={e.faqItem}>
+              <span className={e.faqNumber} aria-hidden="true">Q{itemIndex + 1}</span>
+              <div className={e.faqFields}>
+                <label>
+                  <span className="sr-only">Question {itemIndex + 1}</span>
+                  <input disabled={disabled} value={item.question} onChange={(event) => updateFaqItem(itemIndex, "question", event.target.value)} placeholder="How long should I avoid exercise after Botox?" className={e.faqQuestion} />
+                </label>
+                <label>
+                  <span className="sr-only">Answer {itemIndex + 1}</span>
+                  <textarea disabled={disabled} value={item.answer} onChange={(event) => updateFaqItem(itemIndex, "answer", event.target.value)} rows={2} placeholder="Write a direct, useful answer..." className={e.faqAnswer} />
+                </label>
+              </div>
+              {!disabled && (
+                <div className={e.tools}>
+                  <button type="button" onClick={() => moveFaqItem(itemIndex, -1)} disabled={itemIndex === 0} aria-label={`Move FAQ question ${itemIndex + 1} up`}><ArrowUp size={14} /></button>
+                  <button type="button" onClick={() => moveFaqItem(itemIndex, 1)} disabled={itemIndex === block.items.length - 1} aria-label={`Move FAQ question ${itemIndex + 1} down`}><ArrowDown size={14} /></button>
+                  <button type="button" onClick={() => removeFaqItem(itemIndex)} aria-label={`Remove FAQ question ${itemIndex + 1}`} data-danger><Trash2 size={14} /></button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+        {!disabled && (
+          <button
+            type="button"
+            className={e.textButton}
+            disabled={block.items.length >= 12}
+            onClick={() => onChange({ ...block, items: [...block.items, { id: newId(), question: "", answer: "" }] })}
+          >
+            <Plus size={14} /> Add a question
+          </button>
+        )}
+        <p className={e.fine}>FAQs stay visible in the article for readers and answer engines. No separate FAQ rich-result schema is created.</p>
+      </section>
+    );
+  }
+
   return (
-    <article className="blog-content-block" data-type={block.type}>
-      <div className="blog-content-block-header">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="blog-content-block-icon">
-            <Icon size={15} />
-          </span>
-          <div className="min-w-0">
-            <p className="blog-content-block-title">{option.label}</p>
-            <p className="blog-content-block-order">{block.type === "faq" ? "AEO / GEO answer section" : `Section ${String(index + 1).padStart(2, "0")}`}</p>
+    <div className={e.block} data-type={block.type}>
+      <span className={e.gutter} aria-hidden="true">{option.short}</span>
+      <div className={e.blockBody}>
+        {block.type === "image" ? (
+          <div className={e.imageBlock}>
+            <div className={e.imageFrame}>
+              {block.url ? <BlogImage url={block.url} alt={block.alt || "Article image preview"} /> : <span><ImagePlus size={22} /><small>Paste an image link to preview it</small></span>}
+            </div>
+            <div className={e.imageFields}>
+              <label>
+                <Label>Image link</Label>
+                <input disabled={disabled} type="url" value={block.url} onChange={(event) => onChange({ ...block, url: event.target.value })} placeholder="https://..." className={e.input} />
+              </label>
+              <label>
+                <Label>Alt text</Label>
+                <input disabled={disabled} value={block.alt} onChange={(event) => onChange({ ...block, alt: event.target.value })} placeholder="Describe the image clearly" className={e.input} />
+              </label>
+              <label>
+                <Label optional>Caption</Label>
+                <input disabled={disabled} value={block.caption} onChange={(event) => onChange({ ...block, caption: event.target.value })} placeholder="Shown under the image" className={e.input} />
+              </label>
+              <p className={e.fine}>The first image is required to publish and must load in this preview.</p>
+            </div>
           </div>
-        </div>
-        {!disabled && block.type !== "faq" && (
-          <div className="blog-content-block-actions">
-            <button type="button" onClick={() => onMove(-1)} disabled={index === 0} aria-label={`Move section ${index + 1} up`}><ArrowUp size={15} /></button>
-            <button type="button" onClick={() => onMove(1)} disabled={index === total - 1} aria-label={`Move section ${index + 1} down`}><ArrowDown size={15} /></button>
-            <button type="button" onClick={onRemove} aria-label={`Remove section ${index + 1}`} data-action="remove"><Trash2 size={15} /></button>
-          </div>
+        ) : (
+          <label className={e.writeLabel}>
+            <span className="sr-only">{option.label} {index + 1}</span>
+            <textarea
+              disabled={disabled}
+              value={block.text}
+              onChange={(event) => onChange({ ...block, text: event.target.value })}
+              rows={block.type === "paragraph" ? 4 : block.type.includes("list") ? 3 : 1}
+              placeholder={block.type.includes("list") ? "One item per line" : block.type === "paragraph" ? "Write this part of the article..." : block.type === "quote" ? "A line worth pulling out" : `${option.label}`}
+              className={e.write}
+            />
+          </label>
         )}
       </div>
-
-      {block.type === "faq" ? (
-        <div className="blog-faq-builder">
-          <div className="blog-faq-intro">
-            <div><strong>Questions patients actually ask</strong><span>Write concise, direct answers. Three to six questions is a useful target.</span></div>
-            <span>{block.items.filter((item) => item.question.trim() && item.answer.trim()).length} complete</span>
-          </div>
-          <div className="blog-faq-list">
-            {block.items.map((item, itemIndex) => (
-              <section key={item.id} className="blog-faq-item">
-                <header>
-                  <span>Question {String(itemIndex + 1).padStart(2, "0")}</span>
-                  {!disabled && (
-                    <div>
-                      <button type="button" onClick={() => moveFaqItem(itemIndex, -1)} disabled={itemIndex === 0} aria-label={`Move FAQ question ${itemIndex + 1} up`}><ArrowUp size={14} /></button>
-                      <button type="button" onClick={() => moveFaqItem(itemIndex, 1)} disabled={itemIndex === block.items.length - 1} aria-label={`Move FAQ question ${itemIndex + 1} down`}><ArrowDown size={14} /></button>
-                      <button type="button" onClick={() => removeFaqItem(itemIndex)} aria-label={`Remove FAQ question ${itemIndex + 1}`} data-action="remove"><Trash2 size={14} /></button>
-                    </div>
-                  )}
-                </header>
-                <label>
-                  <FieldLabel>Question</FieldLabel>
-                  <input disabled={disabled} value={item.question} onChange={(event) => updateFaqItem(itemIndex, "question", event.target.value)} placeholder="Example: How long should I avoid exercise after Botox?" className="h-11 w-full rounded-xl border px-3 text-sm" />
-                </label>
-                <label>
-                  <FieldLabel>Answer</FieldLabel>
-                  <textarea disabled={disabled} value={item.answer} onChange={(event) => updateFaqItem(itemIndex, "answer", event.target.value)} rows={4} placeholder="Write a direct, useful answer manually..." className="w-full resize-y rounded-xl border px-3 py-3 text-sm leading-6" />
-                </label>
-              </section>
-            ))}
-          </div>
-          {!disabled && (
-            <button
-              type="button"
-              className="blog-add-faq"
-              disabled={block.items.length >= 12}
-              onClick={() => onChange({ ...block, items: [...block.items, { id: newId(), question: "", answer: "" }] })}
-            >
-              <Plus size={15} /> Add question
-            </button>
-          )}
-          <p className="blog-faq-note">FAQs remain visible article content for readers and answer engines. The CMS does not create separate FAQ rich-result schema.</p>
+      {!disabled && (
+        <div className={e.tools}>
+          <button type="button" onClick={() => onMove(-1)} disabled={index === 0} aria-label={`Move section ${index + 1} up`}><ArrowUp size={14} /></button>
+          <button type="button" onClick={() => onMove(1)} disabled={index === total - 1} aria-label={`Move section ${index + 1} down`}><ArrowDown size={14} /></button>
+          <button type="button" onClick={onRemove} aria-label={`Remove section ${index + 1}`} data-danger><Trash2 size={14} /></button>
         </div>
-      ) : block.type === "image" ? (
-        <div className="blog-image-block-grid">
-          <div className="blog-image-block-fields">
-            <label>
-              <FieldLabel>Public image URL</FieldLabel>
-              <input disabled={disabled} type="url" value={block.url} onChange={(event) => onChange({ ...block, url: event.target.value })} placeholder="https://..." className="h-11 w-full rounded-xl border px-3 text-sm" />
-            </label>
-            <label>
-              <FieldLabel>Image alt text</FieldLabel>
-              <input disabled={disabled} value={block.alt} onChange={(event) => onChange({ ...block, alt: event.target.value })} placeholder="Describe the image clearly" className="h-11 w-full rounded-xl border px-3 text-sm" />
-            </label>
-            <label>
-              <FieldLabel optional>Caption</FieldLabel>
-              <input disabled={disabled} value={block.caption} onChange={(event) => onChange({ ...block, caption: event.target.value })} placeholder="Optional image caption" className="h-11 w-full rounded-xl border px-3 text-sm" />
-            </label>
-          </div>
-          <div className="blog-image-preview">
-            {Boolean(block.url) ? (
-              <BlogImage url={block.url} alt={block.alt || "Article image preview"} />
-            ) : (
-              <span><ImagePlus size={22} /><small>Image preview</small></span>
-            )}
-          </div>
-          <p className="blog-image-note">
-            The first article image is required for publishing and must load successfully in this preview.
-          </p>
-        </div>
-      ) : (
-        <label className="blog-block-textarea">
-          <span className="sr-only">{option.label} content</span>
-          <textarea
-            disabled={disabled}
-            value={block.text}
-            onChange={(event) => onChange({ ...block, text: event.target.value })}
-            rows={block.type === "paragraph" ? 6 : block.type.includes("list") ? 5 : 3}
-            placeholder={block.type.includes("list") ? "Enter one item per line" : block.type === "paragraph" ? "Write this section manually..." : `Enter ${option.label.toLowerCase()}`}
-            className="w-full resize-y rounded-xl border px-3 py-3 text-sm leading-7"
-          />
-        </label>
       )}
-    </article>
+    </div>
   );
 }
 
@@ -389,6 +373,7 @@ export default function BlogEditor({ mode, recordId, canEdit, canDelete = false,
   const [loadError, setLoadError] = useState("");
   const [issues, setIssues] = useState<string[]>([]);
   const [confirmAction, setConfirmAction] = useState<"publish" | null>(null);
+  const [activeSection, setActiveSection] = useState<string>("brief");
   const [toast, setToast] = useState<{ variant: "success" | "danger" | "warning" | "info"; message: string } | null>(null);
   const lifecycle = useBlogLifecycle({
     onToast: setToast,
@@ -451,7 +436,28 @@ export default function BlogEditor({ mode, recordId, canEdit, canDelete = false,
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
+  // Highlight the step for the part of the article in view: the last part whose top has passed under the step bar.
+  useEffect(() => {
+    if (loading || loadError) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      let current: string = SECTIONS[0].id;
+      for (const section of SECTIONS) {
+        const node = document.getElementById(section.id);
+        if (node && node.getBoundingClientRect().top <= 160) current = section.id;
+      }
+      setActiveSection(atBottom ? SECTIONS[SECTIONS.length - 1].id : current);
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => { window.removeEventListener("scroll", onScroll); if (frame) cancelAnimationFrame(frame); };
+  }, [loading, loadError]);
+
   const validation = useMemo(() => validateBlog(blog), [blog]);
+  const publishCheck = useMemo(() => validateBlog({ ...blog, status: "Published" }), [blog]);
   const technicalSeo = useMemo(() => buildBlogTechnicalSeo({
     ...blog,
     publishedAt: record?.publishedAt || null,
@@ -569,197 +575,277 @@ export default function BlogEditor({ mode, recordId, canEdit, canDelete = false,
   }
 
   if (loading) {
-    return <LoadingRegion label="Loading article" className="grid gap-5"><div className="flex flex-wrap items-center justify-between gap-3"><Skeleton className="h-9 w-64 rounded-xl" /><div className="flex gap-2"><Skeleton className="h-11 w-24 rounded-xl" /><Skeleton className="h-11 w-32 rounded-xl" /></div></div><div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]"><div className="grid gap-4 rounded-2xl border p-5" style={{ borderColor: "var(--border-subtle)", background: "var(--surface-1)" }}><Skeleton className="h-4 w-24 rounded-full" /><Skeleton className="h-11 w-full rounded-xl" /><Skeleton className="h-4 w-32 rounded-full" /><Skeleton className="h-72 w-full rounded-xl" /></div><div className="grid content-start gap-4 rounded-2xl border p-5" style={{ borderColor: "var(--border-subtle)", background: "var(--surface-1)" }}><Skeleton className="h-40 w-full rounded-xl" /><Skeleton className="h-4 w-2/3 rounded-full" /><Skeleton className="h-4 w-1/2 rounded-full" /><Skeleton className="h-11 w-full rounded-xl" /></div></div></LoadingRegion>;
+    return (
+      <LoadingRegion label="Loading article" className={e.page}>
+        <Skeleton className="h-5 w-32 rounded-full" />
+        <div className="mt-8 grid gap-3"><Skeleton className="h-3 w-40 rounded-full" /><Skeleton className="h-11 w-3/4 rounded-xl" /><Skeleton className="h-4 w-1/2 rounded-full" /></div>
+        <Skeleton className="mt-8 h-10 w-full rounded-xl" />
+        <div className={e.layout}>
+          <div className="grid gap-4 pt-8"><Skeleton className="h-6 w-48 rounded-full" /><Skeleton className="h-12 w-full rounded-xl" /><Skeleton className="h-12 w-full rounded-xl" /><Skeleton className="h-64 w-full rounded-xl" /></div>
+          <div className="grid content-start gap-3 pt-8"><Skeleton className="h-48 w-full rounded-2xl" /><Skeleton className="h-40 w-full rounded-2xl" /></div>
+        </div>
+      </LoadingRegion>
+    );
   }
 
   if (loadError) {
     return (
-      <div className="rounded-2xl border p-6 text-center" style={{ backgroundColor: "var(--danger-bg)", borderColor: "var(--danger-border)", color: "var(--danger-text)" }}>
-        <p className="font-bold">Article could not be opened.</p><p className="mt-2 text-sm">{loadError}</p>
-        <button type="button" onClick={() => void load()} className="mt-4 min-h-11 rounded-xl border px-4 text-sm font-bold" style={{ borderColor: "var(--danger-border)" }}>Retry</button>
+      <div className={e.page}>
+        <Link href="/blogs" className={e.back}><ArrowLeft size={15} aria-hidden="true" /> Blog library</Link>
+        <div className={e.loadError} role="alert">
+          <h2>This article could not be opened</h2>
+          <p>{loadError}</p>
+          <button type="button" onClick={() => void load()} className={e.ghost}>Try again</button>
+        </div>
       </div>
     );
   }
 
+  const tone = statusTone(blog.status);
+  const steps = [
+    { id: "brief", label: "Brief", done: Boolean(blog.primaryKeyword.trim() && blog.title.trim() && blog.excerpt.trim()) },
+    { id: "article", label: "Article", done: validation.wordCount > 0 },
+    { id: "next-step", label: "Next step", done: Boolean(blog.relatedServiceUrl.trim() && blog.ctaLabel.trim() && blog.ctaUrl.trim()) },
+    { id: "search", label: "Search & sharing", done: Boolean(blog.seoTitle.trim() && blog.metaDescription.trim() && blog.slug.trim()) },
+  ];
+  const blockers = publishCheck.errors;
+  const ready = blockers.length === 0;
+  const searchHost = (() => {
+    try { return new URL(technicalSeo.canonical).host.replace(/^www\./, ""); } catch { return "harmonymedspafl.com"; }
+  })();
+  const publishLabel = archived ? "Restore and publish" : "Publish";
+
   return (
-    <div className="blog-studio blog-editor space-y-4">
+    <div className={e.page}>
       {toast && <Toast variant={toast.variant} message={toast.message} onClose={() => setToast(null)} />}
-      <div className="blog-editor-toolbar">
-        <div className="blog-editor-toolbar-links">
-          <Link href="/blogs" className="blog-back-link"><ArrowLeft size={17} /> Blog library</Link>
+
+      <div className={e.top}>
+        <Link href="/blogs" className={e.back}><ArrowLeft size={15} aria-hidden="true" /> Blog library</Link>
+        <div className={e.topActions}>
           {mode === "edit" && recordId && (
-            <Link href={`/blogs/${recordId}`} className="blog-editor-preview-link"><Eye size={16} /> Preview</Link>
+            <Link href={`/blogs/${recordId}`} className={e.ghost}><Eye size={15} aria-hidden="true" /> Preview</Link>
           )}
-        </div>
-        <div className="blog-editor-toolbar-meta">
-          {dirty && <span className="blog-unsaved-badge">Unsaved changes</span>}
-          <span className="blog-word-count">{validation.wordCount.toLocaleString()} words</span>
+          {canEdit && (
+            <>
+              <button disabled={saving || !dirty} type="button" onClick={() => void save(blog.status)} className={e.ghost}>
+                {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} {dirty ? "Save changes" : "Saved"}
+              </button>
+              {blog.status !== "Published" && (
+                <button disabled={saving} type="button" onClick={requestPublish} className={e.primary}>
+                  {archived ? <ArchiveRestore size={15} /> : <Send size={15} />} {publishLabel}
+                </button>
+              )}
+            </>
+          )}
         </div>
       </div>
 
-      <section className="blog-document-heading">
-        <div className="min-w-0">
-          <p className="blog-eyebrow">{mode === "new" ? "New article" : "Editorial workspace"}</p>
-          <h2 className="blog-display-title">{blog.title.trim() || "Untitled article"}</h2>
-          <p className="blog-document-intent">
-            {blog.primaryKeyword.trim() ? <><span>Primary keyword</span><strong>{blog.primaryKeyword}</strong></> : "Begin with the search question this article will answer."}
-          </p>
-        </div>
-        <div className="blog-document-meta">
-          <span className="blog-status-badge" data-status={blog.status.toLowerCase().replace(/\s+/g, "-")}><span className="blog-status-dot" aria-hidden="true" />{blog.status}</span>
+      <header className={e.head}>
+        <p className={e.eyebrow}>{mode === "new" ? "New article" : blog.category.trim() || "Editing article"}</p>
+        <h1 className={e.title} data-empty={!blog.title.trim() || undefined}>{blog.title.trim() || "Untitled article"}</h1>
+        <div className={e.statusline}>
+          <span className={`${e.state} ${tone}`}><i aria-hidden="true" />{blog.status}</span>
+          <span className={e.sep} aria-hidden="true" />
           <code>/blog/{blog.slug || "untitled"}</code>
+          <span className={e.sep} aria-hidden="true" />
+          <span>{validation.wordCount.toLocaleString()} words</span>
+          <span className={e.sep} aria-hidden="true" />
+          <span className={dirty ? e.unsaved : undefined}>{dirty ? "Unsaved changes" : "All changes saved"}</span>
         </div>
-      </section>
+      </header>
 
-      <EditorialRunway blog={blog} wordCount={validation.wordCount} />
+      <StepBar steps={steps} active={activeSection} onSelect={setActiveSection} />
 
       {!canEdit && (
-        <div className="rounded-xl border p-4 text-sm" style={{ backgroundColor: "var(--info-bg)", borderColor: "var(--info-border)", color: "var(--info-text)" }}>
-          You have read-only access. Editors and administrators can save and publish.
-        </div>
+        <p className={e.notice}>You have read-only access. Editors and administrators can save and publish.</p>
       )}
 
       {issues.length > 0 && (
-        <div role="alert" className="rounded-xl border p-4" style={{ backgroundColor: "var(--danger-bg)", borderColor: "var(--danger-border)", color: "var(--danger-text)" }}>
-          <div className="flex gap-3"><AlertTriangle className="mt-0.5 shrink-0" size={18} /><div><p className="font-bold">Finish these items first</p><ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul></div></div>
+        <div role="alert" className={e.issues}>
+          <AlertTriangle size={17} aria-hidden="true" />
+          <div><b>Finish these first</b><ul>{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul></div>
         </div>
       )}
 
-      <div className="blog-editor-grid">
-        <div className="blog-editor-main">
-          <Panel eyebrow="Brief" title="Search intent and article brief" description="Set the question, reader-facing title, and editorial context before writing." className="blog-strategy-panel">
-            <div className="grid gap-4 md:grid-cols-2">
-              <label className="md:col-span-2">
-                <FieldLabel>Primary keyword</FieldLabel>
-                <div className="blog-keyword-control">
-                  <span className="blog-keyword-icon"><SearchCheck size={17} /></span>
-                  <input disabled={!canEdit} value={blog.primaryKeyword} onChange={(event) => patch("primaryKeyword", event.target.value)} onBlur={() => prepareSeo(false)} placeholder="Example: Botox aftercare" />
-                  <button disabled={!canEdit || !blog.primaryKeyword.trim()} type="button" onClick={() => prepareSeo(true)}><SearchCheck size={16} /> Prepare SEO</button>
+      <div className={e.layout}>
+        <div className={e.main}>
+          <section id="brief" className={e.section}>
+            <SectionHead number="01" title="The brief" lead="The question this article answers, and how it reads in the library." />
+            <div className={e.fields}>
+              <label className={e.wide}>
+                <Label hint="Fills the search fields below">Primary keyword</Label>
+                <div className={e.keyword}>
+                  <SearchCheck size={16} aria-hidden="true" />
+                  <input disabled={!canEdit} value={blog.primaryKeyword} onChange={(event) => patch("primaryKeyword", event.target.value)} onBlur={() => prepareSeo(false)} placeholder="Botox aftercare" />
+                  <button disabled={!canEdit || !blog.primaryKeyword.trim()} type="button" onClick={() => prepareSeo(true)}>Prepare SEO</button>
                 </div>
-                <p className="blog-field-note">This prepares technical fields only. The article remains entirely manual.</p>
               </label>
-              <label className="md:col-span-2">
-                <FieldLabel>Article title</FieldLabel>
-                <input disabled={!canEdit} value={blog.title} onChange={(event) => patch("title", event.target.value)} placeholder="Write the reader-facing article title" className="blog-title-field" />
+              <label className={e.wide}>
+                <Label>Article title</Label>
+                <textarea disabled={!canEdit} value={blog.title} onChange={(event) => patch("title", event.target.value.replace(/\n/g, " "))} rows={1} placeholder="The reader-facing title" className={e.titleField} />
               </label>
               <label>
-                <FieldLabel>Category</FieldLabel>
-                <input disabled={!canEdit} list="blog-categories" value={blog.category} onChange={(event) => patch("category", event.target.value)} placeholder="Choose or enter a category" className="h-11 w-full rounded-xl border px-3 text-sm" />
+                <Label>Category</Label>
+                <input disabled={!canEdit} list="blog-categories" value={blog.category} onChange={(event) => patch("category", event.target.value)} placeholder="Choose or type a category" className={e.input} />
                 <datalist id="blog-categories">{DEFAULT_BLOG_CATEGORIES.map((item) => <option key={item} value={item} />)}</datalist>
               </label>
               <label>
-                <FieldLabel optional>Tags</FieldLabel>
-                <input disabled={!canEdit} value={blog.tags.join(", ")} onChange={(event) => patch("tags", event.target.value.split(",").map((tag) => tag.trim()).filter(Boolean))} placeholder="Botox, Aftercare, Sarasota" className="h-11 w-full rounded-xl border px-3 text-sm" />
+                <Label optional hint="Comma separated">Tags</Label>
+                <input disabled={!canEdit} value={blog.tags.join(", ")} onChange={(event) => patch("tags", event.target.value.split(",").map((tag) => tag.trim()).filter(Boolean))} placeholder="Botox, Aftercare, Sarasota" className={e.input} />
               </label>
-              <label className="md:col-span-2">
-                <FieldLabel>Excerpt</FieldLabel>
-                <textarea disabled={!canEdit} value={blog.excerpt} onChange={(event) => patch("excerpt", event.target.value)} rows={3} maxLength={600} placeholder="A concise summary for the blog library and search previews" className="w-full rounded-xl border px-3 py-2.5 text-sm leading-6" />
-                <span className="mt-1 block text-right text-[10px]" style={{ color: "var(--text-muted)" }}>{blog.excerpt.length}/600</span>
+              <label className={e.wide}>
+                <Label hint={<Count value={blog.excerpt.length} max={600} />}>Excerpt</Label>
+                <textarea disabled={!canEdit} value={blog.excerpt} onChange={(event) => patch("excerpt", event.target.value)} rows={3} maxLength={600} placeholder="A short summary for the blog library and link previews" className={e.textarea} />
               </label>
             </div>
-          </Panel>
+          </section>
 
-          <Panel eyebrow="Write" title="Manual article draft" description="Compose a clear, semantic article. Add optional images where they genuinely help the reader." className="blog-draft-panel">
-            <div className="blog-content-outline">
+          <section id="article" className={e.section}>
+            <SectionHead number="02" title="The article" lead="Written by hand, part by part. Hover a part to move or remove it." />
+            <div className={e.manuscript}>
               {blog.content.map((block, index) => (
                 <ContentBlockEditor key={block.id} block={block} index={index} total={blog.content.length} disabled={!canEdit} onChange={(next) => updateBlock(index, next)} onMove={(direction) => moveBlock(index, direction)} onRemove={() => removeBlock(index)} />
               ))}
             </div>
             {canEdit && (
-              <div className="blog-add-block-dock">
-                <p>Add a section</p>
-                <div>
-                  {ARTICLE_BLOCK_OPTIONS.map(({ type, label, Icon }) => (
-                    <button key={type} type="button" onClick={() => addArticleBlock(type)}><Icon size={14} /> {label}</button>
-                  ))}
-                </div>
+              <div className={e.insert}>
+                <span>Add</span>
+                {ARTICLE_BLOCK_OPTIONS.map(({ type, label, Icon }) => (
+                  <button key={type} type="button" onClick={() => addArticleBlock(type)}><Icon size={14} aria-hidden="true" /> {label}</button>
+                ))}
               </div>
             )}
-          </Panel>
+          </section>
 
-          <Panel eyebrow="Convert" title="Service path and next step" description="Connect the educational answer to the most relevant Harmony service and action." className="blog-conversion-panel">
-            <div className="grid gap-4 md:grid-cols-2">
-              <label className="md:col-span-2"><FieldLabel>Related service URL</FieldLabel><input disabled={!canEdit} type="url" value={blog.relatedServiceUrl} onChange={(event) => patch("relatedServiceUrl", event.target.value)} placeholder="https://... or the future public service URL" className="h-11 w-full rounded-xl border px-3 text-sm" /></label>
-              <label className="md:col-span-2"><FieldLabel optional>Related article URLs</FieldLabel><textarea disabled={!canEdit} value={blog.relatedArticleUrls.join("\n")} onChange={(event) => patch("relatedArticleUrls", event.target.value.split("\n").map((url) => url.trim()).filter(Boolean))} rows={3} placeholder="One full URL per line" className="w-full rounded-xl border px-3 py-2.5 text-sm" /></label>
-              <label><FieldLabel>CTA label</FieldLabel><input disabled={!canEdit} value={blog.ctaLabel} onChange={(event) => patch("ctaLabel", event.target.value)} placeholder="Book a consultation" className="h-11 w-full rounded-xl border px-3 text-sm" /></label>
-              <label><FieldLabel>CTA URL</FieldLabel><input disabled={!canEdit} type="url" value={blog.ctaUrl} onChange={(event) => patch("ctaUrl", event.target.value)} placeholder="https://..." className="h-11 w-full rounded-xl border px-3 text-sm" /></label>
+          <section id="next-step" className={e.section}>
+            <SectionHead number="03" title="The next step" lead="Where a reader goes after the answer: the matching Harmony service and one clear action." />
+            <div className={e.fields}>
+              <label className={e.wide}>
+                <Label>Related service page</Label>
+                <input disabled={!canEdit} type="url" value={blog.relatedServiceUrl} onChange={(event) => patch("relatedServiceUrl", event.target.value)} placeholder="https://www.harmonymedspafl.com/..." className={e.input} />
+              </label>
+              <label className={e.wide}>
+                <Label optional hint="One link per line">Related articles</Label>
+                <textarea disabled={!canEdit} value={blog.relatedArticleUrls.join("\n")} onChange={(event) => patch("relatedArticleUrls", event.target.value.split("\n").map((url) => url.trim()).filter(Boolean))} rows={2} placeholder="https://..." className={e.textarea} />
+              </label>
+              <label>
+                <Label>Button text</Label>
+                <input disabled={!canEdit} value={blog.ctaLabel} onChange={(event) => patch("ctaLabel", event.target.value)} placeholder="Book a consultation" className={e.input} />
+              </label>
+              <label>
+                <Label>Button link</Label>
+                <input disabled={!canEdit} type="url" value={blog.ctaUrl} onChange={(event) => patch("ctaUrl", event.target.value)} placeholder="https://..." className={e.input} />
+              </label>
+              <div className={`${e.wide} ${e.ctaPreview}`} aria-hidden="true">
+                <span>How it ends</span>
+                <b>{blog.ctaLabel.trim() || "Book a consultation"}</b>
+              </div>
             </div>
-          </Panel>
+          </section>
+
+          <section id="search" className={e.section}>
+            <SectionHead number="04" title="Search & sharing" lead="What people see on Google and in link previews. Prepared from the keyword; edit freely." />
+            <div className={e.serp} aria-label="Search result preview">
+              <span className={e.serpSite}><i aria-hidden="true">H</i><span><b>Harmony Med Spa</b><small>{searchHost} › blog › {blog.slug || "untitled"}</small></span></span>
+              <p className={e.serpTitle}>{blog.seoTitle.trim() || blog.title.trim() || "SEO title"}</p>
+              <p className={e.serpText}>{blog.metaDescription.trim() || "The meta description appears here, under the title."}</p>
+            </div>
+            <div className={e.fields}>
+              <label className={e.wide}>
+                <Label hint={<Count value={blog.seoTitle.length} max={60} min={30} />}>SEO title</Label>
+                <input disabled={!canEdit} value={blog.seoTitle} onChange={(event) => patch("seoTitle", event.target.value)} className={e.input} />
+              </label>
+              <label className={e.wide}>
+                <Label hint={<Count value={blog.metaDescription.length} max={160} min={120} />}>Meta description</Label>
+                <textarea disabled={!canEdit} value={blog.metaDescription} onChange={(event) => patch("metaDescription", event.target.value)} rows={3} className={e.textarea} />
+              </label>
+              <label className={e.wide}>
+                <Label hint={urlLocked ? "Locked after first publication" : undefined}>Web address</Label>
+                <div className={e.slug} data-locked={urlLocked || undefined}>
+                  <span>/blog/</span>
+                  <input disabled={!canEdit || urlLocked} value={blog.slug} onChange={(event) => patch("slug", event.target.value)} />
+                </div>
+              </label>
+            </div>
+            <details className={e.auto}>
+              <summary><span><Code2 size={15} aria-hidden="true" /> Added by the website automatically</span><ChevronDown size={15} aria-hidden="true" /></summary>
+              <div className={e.autoBody}>
+                <ul className={e.autoList}>
+                  {["Canonical address", "Link preview (Open Graph)", "Article schema", "Breadcrumbs", blog.status === "Published" ? "Listed in the sitemap" : "Sitemap entry on publish"].map((item) => <li key={item}><Check size={13} aria-hidden="true" /> {item}</li>)}
+                </ul>
+                <dl className={e.autoFacts}>
+                  <div><dt>Canonical</dt><dd>{technicalSeo.canonical}</dd></div>
+                  <div><dt>Breadcrumbs</dt><dd>{technicalSeo.breadcrumbs.map((item) => item.name).join(" → ")}</dd></div>
+                </dl>
+                <pre>{JSON.stringify(technicalSeo.articleSchema, null, 2)}</pre>
+              </div>
+            </details>
+          </section>
         </div>
 
-        <aside className="blog-editor-rail">
-          <Panel eyebrow="Publish" title="Publication control" className="blog-publish-panel">
-            <div className="flex items-center justify-between gap-3"><span className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>Current status</span><span className="rounded-full border px-2.5 py-1 text-[10px] font-extrabold uppercase" style={{ color: blog.status === "Published" ? "var(--success-text)" : archived ? "var(--neutral-text)" : "var(--warning-text)", backgroundColor: blog.status === "Published" ? "var(--success-bg)" : archived ? "var(--neutral-bg)" : "var(--warning-bg)", borderColor: blog.status === "Published" ? "var(--success-border)" : archived ? "var(--neutral-border)" : "var(--warning-border)" }}>{blog.status}</span></div>
+        <aside className={e.rail} aria-label="Publishing">
+          <section className={e.card}>
+            <p className={e.cardKicker}>Publishing</p>
+            {blog.status === "Published" ? (
+              <>
+                <h2 className={e.cardTitle}>Live on the website</h2>
+                <p className={e.cardText}>Saving updates the live article. Archive takes it off the website and keeps it here.</p>
+              </>
+            ) : ready ? (
+              <>
+                <h2 className={e.cardTitle}>Ready to publish</h2>
+                <p className={e.cardText}>{archived ? "Restoring puts it back at the same address." : "Everything required is in place. Nothing goes live until you confirm."}</p>
+              </>
+            ) : (
+              <>
+                <h2 className={e.cardTitle}>{blockers.length} {blockers.length === 1 ? "thing" : "things"} before publishing</h2>
+                <ul className={e.blockers}>{blockers.map((item) => <li key={item}>{item}</li>)}</ul>
+              </>
+            )}
             {canEdit && (
-              <div className="blog-publish-actions">
-                <button disabled={saving || !dirty} type="button" onClick={() => void save(blog.status)} data-action="save">{saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Save changes</button>
+              <div className={e.cardActions}>
                 {blog.status === "Published" ? (
-                  <button disabled={saving || lifecycle.busy || dirty || !lifecycleTarget} type="button" onClick={() => lifecycleTarget && lifecycle.request("archive", lifecycleTarget)} data-action="unpublish" title={dirty ? "Save or discard your changes before archiving." : undefined}><Archive size={16} /> Archive</button>
-                ) : archived ? (
-                  <button disabled={saving} type="button" onClick={requestPublish} data-action="publish"><ArchiveRestore size={16} /> Restore and publish</button>
+                  <>
+                    <button disabled={saving || !dirty} type="button" onClick={() => void save(blog.status)} className={e.primary}>{saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} Save changes</button>
+                    <button disabled={saving || lifecycle.busy || dirty || !lifecycleTarget} type="button" onClick={() => lifecycleTarget && lifecycle.request("archive", lifecycleTarget)} className={e.ghost} title={dirty ? "Save or discard your changes before archiving." : undefined}><Archive size={15} /> Archive</button>
+                  </>
                 ) : (
-                  <button disabled={saving} type="button" onClick={requestPublish} data-action="publish"><Send size={16} /> Publish manually</button>
-                )}
-                {canDelete && lifecycleTarget && (
-                  <button disabled={saving || lifecycle.busy} type="button" onClick={() => lifecycle.request("delete", lifecycleTarget)} data-action="delete"><Trash2 size={16} /> Delete permanently</button>
+                  <>
+                    <button disabled={saving} type="button" onClick={requestPublish} className={e.primary}>{archived ? <ArchiveRestore size={15} /> : <Send size={15} />} {archived ? "Restore and publish" : "Publish manually"}</button>
+                    <button disabled={saving || !dirty} type="button" onClick={() => void save(blog.status)} className={e.ghost}>{saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} {dirty ? "Save changes" : "Saved"}</button>
+                  </>
                 )}
               </div>
             )}
-            <p className="mt-3 text-[11px] leading-5" style={{ color: "var(--text-muted)" }}>
-              {blog.status === "Published"
-                ? "Archive takes the article off the website and keeps it here. Published articles do not return to draft."
-                : archived
-                  ? "Archived articles are hidden from the website. Restore republishes the article at the same URL."
-                  : "Nothing publishes automatically. An editor or administrator must click Publish and confirm."}
-            </p>
-          </Panel>
-
-          <Panel eyebrow="Optimize" title="Technical SEO dossier" description="Prepared from the primary keyword and article fields." className="blog-seo-panel">
-            <div className="space-y-4">
-              <label><FieldLabel>SEO title</FieldLabel><input disabled={!canEdit} value={blog.seoTitle} onChange={(event) => patch("seoTitle", event.target.value)} className="h-11 w-full rounded-xl border px-3 text-sm" /><span className="mt-1 block text-right text-[10px]" style={{ color: blog.seoTitle.length > 60 ? "var(--warning-text)" : "var(--text-muted)" }}>{blog.seoTitle.length}/60</span></label>
-              <label><FieldLabel>Meta description</FieldLabel><textarea disabled={!canEdit} value={blog.metaDescription} onChange={(event) => patch("metaDescription", event.target.value)} rows={4} className="w-full rounded-xl border px-3 py-2.5 text-sm leading-5" /><span className="mt-1 block text-right text-[10px]" style={{ color: blog.metaDescription.length > 160 ? "var(--warning-text)" : "var(--text-muted)" }}>{blog.metaDescription.length}/160</span></label>
-              <label><FieldLabel>Slug</FieldLabel><div className="flex h-11 min-w-0 items-center rounded-xl border px-3" style={{ borderColor: "var(--border-subtle)", backgroundColor: urlLocked ? "var(--disabled-bg)" : "var(--input-bg)" }}><span className="shrink-0 text-xs" style={{ color: "var(--text-muted)" }}>/blog/</span><input disabled={!canEdit || urlLocked} value={blog.slug} onChange={(event) => patch("slug", event.target.value)} className="min-w-0 flex-1 border-0 bg-transparent px-1 text-sm shadow-none" /></div>{urlLocked && <span className="mt-1 block text-[10px] leading-4" style={{ color: "var(--warning-text)" }}>URL locked after first publication. Redirect support will be added with the public website.</span>}</label>
-            </div>
-
-            <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--border-subtle)" }}>
-              <p className="text-[10px] font-extrabold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>Automatic output</p>
-              <div className="mt-3 space-y-2">
-                {["Canonical URL", "Open Graph", "Article schema", "Breadcrumbs", blog.status === "Published" ? "Sitemap entry active" : "Sitemap entry on publish"].map((item) => <div key={item} className="flex items-center gap-2 text-xs" style={{ color: "var(--text-secondary)" }}><Check size={14} style={{ color: "var(--success)" }} /> {item}</div>)}
-              </div>
-              <div className="mt-4 rounded-xl border p-3" style={{ backgroundColor: "var(--surface-2)", borderColor: "var(--border-subtle)" }}><p className="text-[10px] font-extrabold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>Canonical preview</p><p className="mt-1 break-all text-[11px] leading-5" style={{ color: "var(--text-secondary)" }}>{technicalSeo.canonical}</p></div>
-              <details className="mt-3 rounded-xl border" style={{ borderColor: "var(--border-subtle)" }}>
-                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 text-xs font-bold" style={{ color: "var(--text-secondary)" }}><span className="inline-flex items-center gap-2"><Code2 size={14} /> View article schema</span><ChevronRight size={14} /></summary>
-                <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-all border-t p-3 text-[10px] leading-5" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>{JSON.stringify(technicalSeo.articleSchema, null, 2)}</pre>
-              </details>
-              <div className="mt-3 text-[11px] leading-5" style={{ color: "var(--text-muted)" }}><p className="font-bold" style={{ color: "var(--text-secondary)" }}>Breadcrumbs</p><p className="mt-1">{technicalSeo.breadcrumbs.map((item) => item.name).join(" → ")}</p></div>
-            </div>
-          </Panel>
+            {canDelete && lifecycleTarget && (
+              <button disabled={saving || lifecycle.busy} type="button" onClick={() => lifecycle.request("delete", lifecycleTarget)} className={e.deleteLink}><Trash2 size={13} /> Delete permanently</button>
+            )}
+          </section>
 
           {validation.warnings.length > 0 && (
-            <Panel eyebrow="Review" title="SEO reminders" className="blog-reminders-panel">
-              <ul className="space-y-2 text-xs leading-5" style={{ color: "var(--warning-text)" }}>{validation.warnings.map((warning) => <li key={warning} className="flex gap-2"><AlertTriangle className="mt-0.5 shrink-0" size={13} /> {warning}</li>)}</ul>
-            </Panel>
+            <section className={e.reminders}>
+              <p className={e.cardKicker}>Worth a look</p>
+              <ul>{validation.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+            </section>
           )}
 
-          <div className="blog-manual-note">
-            <BookOpenText size={16} /><p><strong>Manual content only.</strong> The CMS handles repetitive technical SEO, not article generation or automatic publishing.</p>
-          </div>
+          <p className={e.manual}>Articles are written by hand. The dashboard only prepares the technical search details, and nothing publishes on its own.</p>
         </aside>
       </div>
 
       {canEdit && (
-        <div className="blog-mobile-action-dock" role="group" aria-label="Article actions">
+        <div className={e.dock} role="group" aria-label="Article actions">
           <div>
-            <span>{dirty ? "Unsaved changes" : "All changes saved"}</span>
+            <b>{dirty ? "Unsaved changes" : "All changes saved"}</b>
             <small>{validation.wordCount.toLocaleString()} words · {blog.status}</small>
           </div>
-          <button disabled={saving || !dirty} type="button" onClick={() => void save(blog.status)} data-action="save" aria-label="Save changes">
-            {saving ? <Loader2 size={17} className="animate-spin" /> : <Save size={17} />}
+          <button disabled={saving || !dirty} type="button" onClick={() => void save(blog.status)} className={e.ghost} aria-label="Save changes">
+            {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
           </button>
           {blog.status === "Published" ? (
-            <button disabled={saving || lifecycle.busy || dirty || !lifecycleTarget} type="button" onClick={() => lifecycleTarget && lifecycle.request("archive", lifecycleTarget)} data-action="secondary">Archive</button>
+            <button disabled={saving || lifecycle.busy || dirty || !lifecycleTarget} type="button" onClick={() => lifecycleTarget && lifecycle.request("archive", lifecycleTarget)} className={e.ghost}>Archive</button>
           ) : (
-            <button disabled={saving} type="button" onClick={requestPublish} data-action="primary">{archived ? "Restore" : "Publish"}</button>
+            <button disabled={saving} type="button" onClick={requestPublish} className={e.primary}>{archived ? "Restore" : "Publish"}</button>
           )}
         </div>
       )}
