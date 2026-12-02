@@ -241,3 +241,15 @@
   .live i::after { animation: none; }
   .kpi, .tr, .seg button { transition: none; }
 }
+
+/* Pages table pagination (25 rows a page). */
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 20px 16px; border-top: 1px solid var(--border-subtle); }
+.pager > div { display: flex; align-items: center; gap: 4px; }
+.pagerGroup { display: inline-flex; align-items: center; gap: 4px; }
+.pagerGap { padding: 0 2px; font-size: 13px; color: var(--text-muted); }
+.pager button { display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0 8px; border: 1px solid transparent; border-radius: 9px; background: none; font-size: 13px; font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color .2s, color .2s, border-color .2s; }
+.pager button:hover:not(:disabled) { color: var(--text-primary); border-color: var(--border-subtle); }
+.pager button[aria-current="page"] { background: var(--brand-primary); color: #fff; }
+.pager button:disabled { opacity: .35; cursor: default; }
+.pager button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .pager button { transition: none; } }

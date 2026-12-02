@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import type {
   WebsiteAnalyticsPage,
   WebsiteAnalyticsSnapshot,
@@ -229,10 +230,12 @@ function weekdayStats(trend: WebsiteAnalyticsTrendPoint[]) {
 
 /* ---------- details ---------- */
 type PageSort = "views" | "time" | "people";
+const PAGES_PER_PAGE = 10;
 
 export default function WebsiteAnalyticsReport({ snapshot }: { snapshot: WebsiteAnalyticsSnapshot }) {
   const [metric, setMetric] = useState<MetricKey>("activeUsers");
   const [pageSort, setPageSort] = useState<PageSort>("views");
+  const [pagesPage, setPagesPage] = useState(1);
   const s = snapshot.summary;
   const p = snapshot.previousSummary;
   const today = new Date().toISOString().slice(0, 10);
@@ -291,6 +294,11 @@ export default function WebsiteAnalyticsReport({ snapshot }: { snapshot: Website
 
   const sortedPages: WebsiteAnalyticsPage[] = [...snapshot.pages].sort((a, b) =>
     pageSort === "time" ? b.averageEngagementSeconds - a.averageEngagementSeconds : pageSort === "people" ? b.activeUsers - a.activeUsers : b.pageViews - a.pageViews);
+  // 10 rows per table page; clamped so a shorter range never lands on an empty page.
+  const pageCount = Math.max(1, Math.ceil(sortedPages.length / PAGES_PER_PAGE));
+  const currentPage = Math.min(pagesPage, pageCount);
+  const firstRow = (currentPage - 1) * PAGES_PER_PAGE;
+  const visiblePages = sortedPages.slice(firstRow, firstRow + PAGES_PER_PAGE);
   const pageMax = Math.max(1, ...snapshot.pages.map((pg) => pg.pageViews));
   const sourceMax = Math.max(1, ...snapshot.sources.map((src) => src.sessions));
   const campaigns = snapshot.sources.filter((src) => src.campaign && !src.campaign.startsWith("("));
@@ -432,14 +440,14 @@ export default function WebsiteAnalyticsReport({ snapshot }: { snapshot: Website
           <h3 id="wa-pages">Pages</h3>
           <div className={w.seg} role="tablist" aria-label="Sort pages">
             {([["views", "Most viewed"], ["time", "Longest read"], ["people", "Most people"]] as const).map(([key, label]) => (
-              <button key={key} type="button" role="tab" aria-selected={pageSort === key} onClick={() => setPageSort(key)}>{label}</button>
+              <button key={key} type="button" role="tab" aria-selected={pageSort === key} onClick={() => { setPageSort(key); setPagesPage(1); }}>{label}</button>
             ))}
           </div>
         </div>
         <div className={`${w.th} ${w.pgCols}`}><span>#</span><span>Page</span><span>Views</span><span className={w.r}>People</span><span className={w.r}>Views each</span><span className={w.r}>Time on page</span></div>
-        {sortedPages.map((pg, i) => (
+        {visiblePages.map((pg, i) => (
           <div key={`${pg.hostName}:${pg.path}:${pg.title}`} className={`${w.tr} ${w.pgCols}`}>
-            <span className={w.rank}>{i + 1}</span>
+            <span className={w.rank}>{firstRow + i + 1}</span>
             <span className={w.name}><b>{cleanTitle(pg.title)}</b><small>{pg.hostName}{pg.path}</small></span>
             <span className={w.vbar}><b>{fmt(pg.pageViews)}</b><i><em style={{ width: `${(pg.pageViews / pageMax) * 100}%` }} /></i></span>
             <span className={w.r}>{fmt(pg.activeUsers)}</span>
@@ -448,6 +456,23 @@ export default function WebsiteAnalyticsReport({ snapshot }: { snapshot: Website
           </div>
         ))}
         {!snapshot.pages.length ? <p className={w.empty}>No pages recorded in this range.</p> : null}
+        {pageCount > 1 ? (
+          <nav className={w.pager} aria-label="Pages table pagination">
+            <span className={w.muted}>{fmt(firstRow + 1)}–{fmt(firstRow + visiblePages.length)} of {fmt(sortedPages.length)} pages</span>
+            <div>
+              <button type="button" onClick={() => setPagesPage(currentPage - 1)} disabled={currentPage === 1} aria-label="Previous page"><ChevronLeft size={15} aria-hidden="true" /></button>
+              {Array.from({ length: pageCount }, (_, index) => index + 1)
+                .filter((n) => pageCount <= 7 || n === 1 || n === pageCount || Math.abs(n - currentPage) <= 1)
+                .map((n, index, list) => (
+                  <span key={n} className={w.pagerGroup}>
+                    {index > 0 && n - list[index - 1] > 1 ? <span className={w.pagerGap} aria-hidden="true">…</span> : null}
+                    <button type="button" onClick={() => setPagesPage(n)} aria-current={n === currentPage ? "page" : undefined} aria-label={`Page ${n}`}>{n}</button>
+                  </span>
+                ))}
+              <button type="button" onClick={() => setPagesPage(currentPage + 1)} disabled={currentPage === pageCount} aria-label="Next page"><ChevronRight size={15} aria-hidden="true" /></button>
+            </div>
+          </nav>
+        ) : null}
       </section>
 
       <section className={`${w.card} ${w.table}`} aria-labelledby="wa-sources">
