@@ -124,6 +124,28 @@ test("structure rows list every entity with its current status; metrics come onl
   assert.equal(roya.budget, 50);
 });
 
+test("a status pulled after the last structure sync wins over the structure status", () => {
+  const structure = structureCampaigns(
+    [
+      row("s1", { "Campaign ID": "5", "Campaign Name": "CS5", Status: "PAUSED", "Pulled At": "2026-11-25T06:57:00.000Z" }),
+      row("s2", { "Campaign ID": "6", "Campaign Name": "CS6", Status: "ENABLED", "Pulled At": "2026-11-25T06:57:00.000Z" }),
+    ],
+    "Harmony MedSpa",
+  );
+  const ranged = aggregateCampaigns(
+    [
+      // Re-enabled after the structure sync: the newer report pull is current.
+      row("1", { Date: "2026-12-02", "Campaign ID": "5", "Campaign Status": "ENABLED", Cost: 5.67, "Pulled At": "2026-12-03T06:39:36.336Z" }),
+      // An older pull than the structure sync does not override it.
+      row("2", { Date: "2026-11-20", "Campaign ID": "6", "Campaign Status": "PAUSED", Cost: 9, "Pulled At": "2026-11-21T06:00:00.000Z" }),
+    ],
+    "Harmony MedSpa",
+  );
+  const merged = withStructure(structure, ranged, (item) => item.campaignId, (item) => item.campaignStatus, [], "campaignStatus");
+  assert.equal(merged.find((item) => item.campaignId === "5")!.campaignStatus, "ENABLED");
+  assert.equal(merged.find((item) => item.campaignId === "6")!.campaignStatus, "ENABLED");
+});
+
 test("structure ads expose policy, strength and copy; the first headline names unnamed ads", () => {
   const [ad] = structureAds([
     row("a", {

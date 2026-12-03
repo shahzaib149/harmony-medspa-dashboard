@@ -354,6 +354,11 @@ const METRIC_KEYS = [
 
 const zeroMetrics = () => ({ ...emptySums(), ...derived(emptySums()) });
 
+/** When an entity was pulled from Google Ads (ISO string; ads use lastSynced). */
+function pulledStamp(item: Record<string, unknown>) {
+  return String(item.pulledAt || item.lastSynced || "");
+}
+
 /** Newline-separated copy from Make → " | " joined, blanks removed. */
 function joinedLines(value: string) {
   return value
@@ -367,6 +372,11 @@ function joinedLines(value: string) {
  * One entity per structure row with range metrics overlaid. Range entities
  * missing from the structure tables (e.g. synced before the structure sync ran)
  * are kept. Removed entities with no activity in the range are dropped.
+ *
+ * Status: the structure row's status is used unless the range rows were pulled
+ * later. The report syncs read the entity's status as of the pull, so a range
+ * row pulled after the last structure sync is the more current state (e.g. a
+ * campaign re-enabled since the structure sync last ran).
  */
 export function withStructure<T extends Record<string, unknown>>(
   structure: T[],
@@ -374,6 +384,7 @@ export function withStructure<T extends Record<string, unknown>>(
   keyOf: (item: T) => string,
   statusOf: (item: T) => string,
   extraMetricKeys: string[] = [],
+  statusKey?: string,
 ): T[] {
   const byKey = new Map(ranged.map((item) => [keyOf(item), item]));
   const merged = structure.map((item) => {
@@ -383,7 +394,11 @@ export function withStructure<T extends Record<string, unknown>>(
     if (period) for (const key of [...METRIC_KEYS, ...extraMetricKeys]) metrics[key] = period[key];
     else for (const key of extraMetricKeys) metrics[key] = 0;
     // Range rows carry resource names; structure rows carry the current state.
-    return { ...(period ?? {}), ...item, ...metrics } as T;
+    const mergedItem: Record<string, unknown> = { ...(period ?? {}), ...item, ...metrics };
+    if (period && statusKey && period[statusKey] && pulledStamp(period) > pulledStamp(item)) {
+      mergedItem[statusKey] = period[statusKey];
+    }
+    return mergedItem as T;
   });
   return [...merged, ...byKey.values()].filter(
     (item) => statusOf(item).toUpperCase() !== "REMOVED" || Number(item.impressions) > 0,

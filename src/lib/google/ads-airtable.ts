@@ -156,24 +156,31 @@ export async function buildAirtableWorkspace(
     (item) => item.campaignId,
     status("campaignStatus"),
     ["impressionShare", "impressionShareLostBudget", "impressionShareLostRank"],
+    "campaignStatus",
   );
   const adGroups = withStructure(
     structureAdGroups(adGroupStructure),
     aggregateAdGroups(adGroupRows),
     (item) => item.adGroupId,
     status("adGroupStatus"),
+    [],
+    "adGroupStatus",
   );
   const ads = withStructure(
     structureAds(adStructure),
     aggregateAds(adRows),
     (item) => `${item.adGroupId}~${item.adId}`,
     status("status"),
+    [],
+    "status",
   );
   const keywords = withStructure(
     structureKeywords(keywordStructure),
     aggregateKeywords(keywordRows),
     (item) => `${item.adGroupId}~${item.criterionId}`,
     status("status"),
+    [],
+    "status",
   );
   const searchTerms = aggregateSearchTerms(searchTermRows);
 
