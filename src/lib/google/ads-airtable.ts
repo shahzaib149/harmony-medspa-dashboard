@@ -72,6 +72,30 @@ export function splitRange({ from, to }: DayRange, days: number): DayRange[] {
   return chunks;
 }
 
+const SYNC_STAMP_TTL_MS = 15 * 1000;
+let syncStamp: { value: string; checkedAt: number } | null = null;
+
+/**
+ * When the newest Make → Airtable sync ran (newest GA – Sync Log row). One tiny
+ * uncached Airtable read, re-checked at most every 15 seconds. Callers compare it
+ * with the stamp their cached workspace was built from, so a finished sync
+ * (reports or Structure Sync) shows up at once instead of after the caches age out.
+ */
+export async function latestAdsSyncStamp(): Promise<string> {
+  if (syncStamp && Date.now() - syncStamp.checkedAt < SYNC_STAMP_TTL_MS) return syncStamp.value;
+  const query = new URLSearchParams({
+    maxRecords: "1",
+    "sort[0][field]": "Ran At",
+    "sort[0][direction]": "desc",
+    "fields[]": "Ran At",
+  });
+  const value = await fetchAllRecords(ADS_TABLES.syncLog, query, { cache: "no-store", forceRefresh: true })
+    .then((rows) => String(rows[0]?.fields["Ran At"] ?? rows[0]?.createdTime ?? ""))
+    .catch(() => syncStamp?.value ?? "");
+  syncStamp = { value, checkedAt: Date.now() };
+  return value;
+}
+
 export async function fetchAdsSync(options: FetchOptions = {}): Promise<WorkspaceSync> {
   const rows = await fetchAllRecords(ADS_TABLES.syncLog, new URLSearchParams(), {
     cache: options.forceRefresh ? "no-store" : "cached",

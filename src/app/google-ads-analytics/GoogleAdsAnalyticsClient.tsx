@@ -54,7 +54,9 @@ const TAB_ROUTES: Record<WorkspaceTab, string> = {
   "ai-suggestions": "/google-ads-analytics/ai-suggestions",
 };
 
-const WORKSPACE_CACHE_TTL_MS = 2 * 60 * 1000;
+// Short, so in-app navigation picks up a finished sync quickly; the server
+// rebuilds its own cache as soon as a newer sync has run.
+const WORKSPACE_CACHE_TTL_MS = 30 * 1000;
 type WorkspaceResult = {
   snapshot: WorkspaceSnapshot;
   syncError: string | null;

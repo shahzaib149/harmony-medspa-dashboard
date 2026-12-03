@@ -1,25 +1,32 @@
 import { authErrorResponse, requireRole } from "@/lib/auth/requireRole";
-import { buildAirtableWorkspace } from "@/lib/google/ads-airtable";
+import { buildAirtableWorkspace, latestAdsSyncStamp } from "@/lib/google/ads-airtable";
 import { adsReportingRange } from "@/lib/google/ads-range";
 import type { WorkspaceSnapshot } from "@/app/google-ads-analytics/workspace-types";
 
 /**
  * Google Ads workspace built only from the Make → Airtable daily tables.
  * This is the single source of performance numbers for every Google Ads view.
+ *
+ * Cached for 2 minutes, but never across a sync: each entry remembers the newest
+ * GA – Sync Log run it was built from, and a newer run rebuilds it while skipping
+ * every Airtable cache layer, so statuses and budgets are current right after a sync.
  */
 const TTL_MS = 2 * 60 * 1000;
-const cache = new Map<string, { expiresAt: number; data: WorkspaceSnapshot }>();
+const cache = new Map<string, { expiresAt: number; stamp: string; data: WorkspaceSnapshot }>();
 const pending = new Map<string, Promise<WorkspaceSnapshot>>();
 
 async function cachedWorkspace(from: string, to: string, refresh: boolean, includeSearchTerms: boolean) {
   const key = `${from}:${to}:${includeSearchTerms ? "terms" : "core"}`;
-  if (refresh) cache.delete(key);
+  const stamp = await latestAdsSyncStamp();
   const hit = cache.get(key);
-  if (hit && hit.expiresAt > Date.now()) return hit.data;
+  const synced = Boolean(hit && hit.stamp !== stamp);
+  const force = refresh || synced;
+  if (force) cache.delete(key);
+  if (!force && hit && hit.expiresAt > Date.now()) return hit.data;
   const active = pending.get(key);
-  if (active && !refresh) return active;
-  const request = buildAirtableWorkspace({ from, to }, { forceRefresh: refresh, includeSearchTerms }).then((data) => {
-    cache.set(key, { data, expiresAt: Date.now() + TTL_MS });
+  if (active && !force) return active;
+  const request = buildAirtableWorkspace({ from, to }, { forceRefresh: force, includeSearchTerms }).then((data) => {
+    cache.set(key, { data, stamp, expiresAt: Date.now() + TTL_MS });
     return data;
   });
   pending.set(key, request);
