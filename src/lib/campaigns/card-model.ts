@@ -3,6 +3,7 @@
 import type { CampaignSummary } from "@/lib/types/campaigns";
 import { BLACK_FRIDAY_NAME, BLACK_FRIDAY_PATH, type BlackFridayCampaignSummary } from "@/lib/black-friday/campaign";
 import { GIFT_CARDS_NAME, GIFT_CARDS_PATH, type GiftCardCampaignSummary } from "@/lib/gift-cards/campaign";
+import { LYRA_NAME, LYRA_PATH, type LyraCampaignSummary } from "@/lib/lyra/campaign";
 import { DEFAULT_CAMPAIGN_LABEL } from "@/lib/reactivation/model";
 import { REACTIVATION_PATH, type ReactivationCampaignSummary } from "@/lib/reactivation/campaign";
 
@@ -37,7 +38,7 @@ export function percent(part: number, total: number) {
 const n = (value: number) => value.toLocaleString("en-US");
 export const usd = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: value % 1 ? 2 : 0 });
 
-export const ACCENTS = { blackFriday: "#B9786A", giftCards: "#C8A46A", reactivation: "#6F9A82" } as const;
+export const ACCENTS = { blackFriday: "#B9786A", giftCards: "#C8A46A", lyra: "#A8545A", reactivation: "#6F9A82" } as const;
 
 export function registryCard(c: CampaignSummary): CampaignCardModel {
   return {
@@ -107,4 +108,17 @@ export function statusCounts(statuses: string[]) {
   const counts: Record<string, number> = { All: statuses.length };
   for (const s of statuses) counts[s] = (counts[s] ?? 0) + 1;
   return counts;
+}
+
+export const LYRA_DESCRIPTION = "Guests who joined the holiday list at Lyra Sarasota (Thu Dec 10), by QR code or the /lyra page. Dec 8–31.";
+
+export function lyraCard(l: LyraCampaignSummary): CampaignCardModel {
+  return {
+    key: "lyra", name: LYRA_NAME, description: LYRA_DESCRIPTION, href: LYRA_PATH, status: l.status, type: "Automatic",
+    channels: ["Email", "SMS"], chips: ["Event"], accent: ACCENTS.lyra, icon: "sparkles",
+    headline: { value: l.metrics.leads, label: l.metrics.leads === 1 ? "lead" : "leads" },
+    ring: { percent: percent(l.metrics.booked, l.metrics.leads), label: "booked" },
+    stats: [["From QR", n(l.metrics.qr)], ["Email opt-ins", n(l.metrics.emailOptIns)], ["Text opt-ins", n(l.metrics.smsOptIns)]],
+    lastActivity: l.lastActivity,
+  };
 }

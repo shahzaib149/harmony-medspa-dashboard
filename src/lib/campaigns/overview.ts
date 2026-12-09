@@ -4,10 +4,12 @@ import { CAMPAIGNS } from "@/lib/campaigns/registry";
 import { campaignData, summarizeCampaigns } from "@/lib/campaigns/data";
 import { campaignSummary } from "@/lib/reactivation/server";
 import { blackFridaySummary, giftCardSummary } from "@/lib/black-friday/server";
+import { lyraSummary } from "@/lib/lyra/server";
 import type { CampaignSummary } from "@/lib/types/campaigns";
 import type { ReactivationCampaignSummary } from "@/lib/reactivation/campaign";
 import type { BlackFridayCampaignSummary } from "@/lib/black-friday/campaign";
 import type { GiftCardCampaignSummary } from "@/lib/gift-cards/campaign";
+import type { LyraCampaignSummary } from "@/lib/lyra/campaign";
 
 /**
  * Tags for Next's data cache. It is shared by every server instance (Vercel Data Cache) and
@@ -21,6 +23,7 @@ const registrySummaries = unstable_cache(async () => summarizeCampaigns(await ca
 const reactivationSummary = unstable_cache(() => campaignSummary(), ["campaigns-reactivation-summary-v2"], { tags: [...CAMPAIGN_TAGS, "reactivation"], revalidate: 900 });
 const bfSummary = unstable_cache(() => blackFridaySummary(), ["campaigns-black-friday-summary-v2"], { tags: CAMPAIGN_TAGS, revalidate: REVALIDATE });
 const giftSummary = unstable_cache(() => giftCardSummary(), ["campaigns-gift-card-summary-v2"], { tags: CAMPAIGN_TAGS, revalidate: REVALIDATE });
+const lyraSummaryCached = unstable_cache(() => lyraSummary(), ["campaigns-lyra-summary-v1"], { tags: CAMPAIGN_TAGS, revalidate: REVALIDATE });
 
 export type CampaignsOverview = {
   /** null = that section could not load; its cards show "Couldn't load" instead of failing the page. */
@@ -28,6 +31,7 @@ export type CampaignsOverview = {
   reactivation: ReactivationCampaignSummary | null;
   blackFriday: BlackFridayCampaignSummary | null;
   giftCards: GiftCardCampaignSummary | null;
+  lyra: LyraCampaignSummary | null;
   failed: string[];
   generatedAt: string;
 };
@@ -35,7 +39,7 @@ export type CampaignsOverview = {
 export function emptyCampaignsOverview(): CampaignsOverview {
   return {
     campaigns: CAMPAIGNS.map((item) => ({ ...item, totalLeads: 0, activeLeads: 0, completedLeads: 0, messagesSent: 0, lastActivity: null, metrics: {} })),
-    reactivation: null, blackFriday: null, giftCards: null, failed: [], generatedAt: new Date().toISOString(),
+    reactivation: null, blackFriday: null, giftCards: null, lyra: null, failed: [], generatedAt: new Date().toISOString(),
   };
 }
 
@@ -43,8 +47,8 @@ const settle = <T,>(result: PromiseSettledResult<T>) => (result.status === "fulf
 
 /** Every campaign card's summary; each section succeeds or fails on its own. */
 export async function loadCampaignsOverview(): Promise<CampaignsOverview> {
-  const [campaigns, reactivation, blackFriday, giftCards] = await Promise.allSettled([registrySummaries(), reactivationSummary(), bfSummary(), giftSummary()]);
-  const failed = ([["campaigns", campaigns], ["reactivation", reactivation], ["blackFriday", blackFriday], ["giftCards", giftCards]] as const)
+  const [campaigns, reactivation, blackFriday, giftCards, lyra] = await Promise.allSettled([registrySummaries(), reactivationSummary(), bfSummary(), giftSummary(), lyraSummaryCached()]);
+  const failed = ([["campaigns", campaigns], ["reactivation", reactivation], ["blackFriday", blackFriday], ["giftCards", giftCards], ["lyra", lyra]] as const)
     .filter(([, result]) => result.status === "rejected")
     .map(([name, result]) => {
       console.error(`[campaigns] ${name} summary failed`, (result as PromiseRejectedResult).reason);
@@ -55,6 +59,7 @@ export async function loadCampaignsOverview(): Promise<CampaignsOverview> {
     reactivation: settle(reactivation) as ReactivationCampaignSummary | null,
     blackFriday: settle(blackFriday),
     giftCards: settle(giftCards),
+    lyra: settle(lyra),
     failed,
     generatedAt: new Date().toISOString(),
   };
