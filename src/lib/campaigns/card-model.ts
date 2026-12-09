@@ -27,6 +27,8 @@ export type CampaignCardModel = {
   ring: { percent: number; label: string };
   stats: [string, string][];
   lastActivity: string;
+  /** Gently highlighted on /campaigns and listed first among its status (e.g. this week's event). */
+  featured?: boolean;
 };
 
 /** Whole percent of part / total, 0 when there is nothing to measure. */
@@ -120,5 +122,6 @@ export function lyraCard(l: LyraCampaignSummary): CampaignCardModel {
     ring: { percent: percent(l.metrics.booked, l.metrics.leads), label: "booked" },
     stats: [["From QR", n(l.metrics.qr)], ["Email opt-ins", n(l.metrics.emailOptIns)], ["Text opt-ins", n(l.metrics.smsOptIns)]],
     lastActivity: l.lastActivity,
+    featured: l.status === "Active",
   };
 }

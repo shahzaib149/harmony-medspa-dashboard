@@ -21,7 +21,7 @@ export default function CampaignCard({ model, index, now }: { model: CampaignCar
   const shown = model.headline.format === "usd" ? usd(Math.round(counted)) : Math.round(counted).toLocaleString("en-US");
   const ago = relativeTime(model.lastActivity, now);
   return (
-    <Link href={model.href} prefetch className={`${c.card} ${c.rise}`} style={{ "--accent": model.accent, "--i": index } as CSSProperties} aria-label={`Open ${model.name}`}>
+    <Link href={model.href} prefetch className={`${c.card} ${model.featured ? c.featured : ""} ${c.rise}`} style={{ "--accent": model.accent, "--i": index } as CSSProperties} aria-label={`Open ${model.name}${model.featured ? " (featured)" : ""}`}>
       <div className={c.cardHead}>
         <div className="flex min-w-0 gap-3.5">
           <span className={c.cardIcon} aria-hidden="true">{ICONS[model.icon]}</span>
@@ -34,6 +34,7 @@ export default function CampaignCard({ model, index, now }: { model: CampaignCar
       </div>
 
       <div className={c.chips}>
+        {model.featured ? <span className={`${c.chip} ${c.chipFeatured}`}><Sparkles size={11} /> Featured</span> : null}
         <span className={`${c.chip} ${c.chipAccent}`}>{model.type === "Manual Enrollment" ? "Manual enrollment" : "Automatic"}</span>
         {model.channels.map((ch) => <span key={ch} className={c.chip}>{ch === "SMS" ? <MessageSquare size={11} /> : <Mail size={11} />} {ch === "SMS" ? "Text" : ch}</span>)}
         {model.chips.map((chip) => <span key={chip} className={c.chip}>{chip}</span>)}

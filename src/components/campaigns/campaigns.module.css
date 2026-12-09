@@ -141,3 +141,12 @@
   .searchSlot { max-width: none; margin-left: 0; flex-basis: 100%; order: -1; }
   .statusTabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 }
+
+/* Featured campaign (e.g. this week's event): a soft accent ring and tint, a thicker strip and a tag. */
+.featured {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-subtle));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--surface-1)) 0%, var(--surface-1) 55%);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent), 0 20px 40px -30px color-mix(in srgb, var(--accent) 70%, transparent), var(--elev-2);
+}
+.featured::before { height: 4px; opacity: 1; }
+.chipFeatured { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 12%, var(--surface-1)); color: color-mix(in srgb, var(--accent) 80%, var(--text-primary)); font-weight: 700; }

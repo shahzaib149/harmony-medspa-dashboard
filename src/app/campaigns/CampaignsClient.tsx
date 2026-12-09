@@ -117,7 +117,12 @@ export default function CampaignsClient({ initial }: { initial: CampaignsOvervie
   const spotlight = showSpotlight(data.blackFriday) && data.blackFriday ? data.blackFriday : null;
   const visible = items.filter((item) => matches(item));
   const spotlightVisible = !!spotlight && visible.some((item) => item.key === "black-friday");
-  const gridItems = visible.filter((item) => !(spotlight && item.key === "black-friday"));
+  // Active first, then the other statuses (STATUS_ORDER); featured cards lead their status. Sort is stable.
+  const rank = (item: Item) => {
+    const index = STATUS_ORDER.indexOf(item.status);
+    return (index === -1 ? STATUS_ORDER.length : index) * 2 + (item.model?.featured ? 0 : 1);
+  };
+  const gridItems = visible.filter((item) => !(spotlight && item.key === "black-friday")).sort((a, b) => rank(a) - rank(b));
   const counts = statusCounts(items.filter((item) => matches(item, true)).map((item) => item.status));
   // Statuses with campaigns, plus the selected one so it never vanishes mid-search.
   const statusPills = ["All", ...STATUS_ORDER.filter((s) => counts[s] || s === status)];

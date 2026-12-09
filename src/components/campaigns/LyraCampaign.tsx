@@ -24,6 +24,8 @@ type TabKey = "overview" | "leads" | "conversations";
 const TABS: TabKey[] = ["overview", "leads", "conversations"];
 const copy = (value: string) => void navigator.clipboard?.writeText(value);
 const pct = (part: number, total: number) => (total ? `${Math.round((part / total) * 100)}%` : "—");
+/** "40% of leads", or a plain note while there are no leads yet. */
+const share = (part: number, total: number) => (total ? `${pct(part, total)} of leads` : "no leads yet");
 const optIns = (l: Lead) => [l.emailConsent ? "Email" : "", l.smsConsent ? "Text" : ""].filter(Boolean).join(" + ") || "None";
 
 const subscribeClock = (cb: () => void) => { const t = window.setInterval(cb, 30_000); return () => window.clearInterval(t); };
@@ -99,11 +101,10 @@ export default function LyraCampaign({ initial, initialError }: { initial: LyraW
         </>}
         cells={[
           { label: "Leads", value: m.leads, sub: data.leads[0] ? `last ${relativeTime(data.leads[0].createdAt, nowMs) || "just now"}` : "none yet" },
-          { label: "Email opt-ins", value: m.emailOptIns, sub: `${pct(m.emailOptIns, m.leads)} of leads` },
+          { label: "Email opt-ins", value: m.emailOptIns, sub: share(m.emailOptIns, m.leads) },
           { label: "Text opt-ins", value: m.smsOptIns, sub: `${m.bothOptIns.toLocaleString()} chose both` },
           { label: "From the QR code", value: m.qr, sub: `${m.direct.toLocaleString()} direct` },
-          { label: "Contacted", value: m.contacted, sub: `${pct(m.contacted, m.leads)} of leads` },
-          { label: "Booked", value: m.booked, sub: `${pct(m.booked, m.leads)} of leads`, tone: m.booked ? "ok" : undefined },
+          { label: "Booked", value: m.booked, sub: `${m.contacted.toLocaleString()} contacted`, tone: m.booked ? "ok" : undefined },
         ]}
       />
       {error ? <p className={h.alert} role="alert">{error}</p> : null}
