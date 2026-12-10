@@ -57,6 +57,7 @@ import type {
   LeadViewCounts
 } from "@/lib/leads/summary";
 import { GiftCardsTable } from "@/components/leads/GiftCardParts";
+import { LYRA_FILTER, XMAS_DAYS, XMAS_DAY_TITLES, XMAS_FILTER, decemberFilterLabel, xmasDayCode, xmasDayFromCode } from "@/lib/campaigns/december";
 import {
   AI_TAGS,
   BLACK_FRIDAY_OFFER_CODE,
@@ -825,7 +826,7 @@ export default function LeadsClient() {
     smsFilter !== "all" ? { key: "smsStatus", label: smsFilter === "sent" ? "SMS sent" : "SMS not sent" } : null,
     emailFilter !== "all" ? { key: "emailStatus", label: emailFilter === "sent" ? "Email sent" : "Email not sent" } : null,
     leadTypeFilter !== "all" ? { key: "leadType", label: leadTypeFilter === NOT_A_LEAD_FILTER ? "Not a lead" : `Lead type: ${leadTypeFilter}` } : null,
-    offerCodeFilter !== "all" ? { key: "offerCode", label: offerCodeFilter === BLACK_FRIDAY_OFFER_CODE ? "Black Friday (BF2026)" : `Offer code: ${offerCodeFilter}` } : null,
+    offerCodeFilter !== "all" ? { key: "offerCode", label: offerCodeFilter === BLACK_FRIDAY_OFFER_CODE ? "Black Friday (BF2026)" : decemberFilterLabel(offerCodeFilter) ?? `Offer code: ${offerCodeFilter}` } : null,
     tagFilter.length ? { key: "tags", label: `Tags: ${tagFilter.join(", ")}` } : null,
   ].filter((chip): chip is { key: string; label: string } => Boolean(chip));
   const activeFilterCount = filterChips.length;
@@ -1635,6 +1636,37 @@ export default function LeadsClient() {
               <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: GOLD }} />
               Black Friday
             </button>
+            {[
+              { value: LYRA_FILTER, label: "Lyra Dec 10", aria: "Show Lyra event leads (offer code LYRA_2026_12_10 or Lyra source)" },
+              { value: XMAS_FILTER, label: "12 Days", aria: "Show 12 Days of Christmas requests (offer codes XMAS26-D01 to D12)" },
+            ].map((chip) => (
+              <button
+                key={chip.value}
+                type="button"
+                onClick={() => setFilterParam("offerCode", chip.value)}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 text-[11px] font-bold"
+                style={{ borderColor: BORDER, backgroundColor: CARD, color: TEXT }}
+                aria-label={chip.aria}
+              >
+                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: GOLD }} />
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {!callsTab && activeView !== "gift-cards" && (offerCodeFilter === XMAS_FILTER || xmasDayFromCode(offerCodeFilter) !== null) && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <SelectControl
+              label="12 Days: pick a day"
+              value={offerCodeFilter}
+              onChange={(value) => setFilterParam("offerCode", value)}
+              className="min-w-[260px] flex-1 sm:flex-none"
+              options={[
+                { label: "All 12 days", value: XMAS_FILTER },
+                ...XMAS_DAYS.map((day) => ({ label: `Day ${day} (Dec ${13 + day}): ${XMAS_DAY_TITLES[day]}`, value: xmasDayCode(day) })),
+              ]}
+            />
           </div>
         )}
 

@@ -1,6 +1,7 @@
 import { applyPatientAction } from "@/lib/reactivation/server";
 import { verifyUnsubscribe } from "@/lib/reactivation/unsubscribe";
 import { optOutContact } from "@/lib/black-friday/audience-server";
+import { optOutChristmasListEmail } from "@/lib/campaigns/christmas-list-server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -30,10 +31,12 @@ export async function POST(request: Request) {
       : Response.json({ error: "This unsubscribe link is not valid." }, { status: 400 });
   }
   try {
-    // The same signed links go in Black Friday emails (BF Audience rows). Record ids are unique
-    // across tables, so a BF contact gets their emails stopped; anyone else is a reactivation patient.
+    // The same signed links go in Black Friday emails (BF Audience rows) and 12 Days emails
+    // (Christmas List 2026 rows). Record ids are unique across tables, so a BF or Christmas List
+    // contact gets their emails stopped; anyone else is a reactivation patient.
     const blackFriday = await optOutContact(patientId, "email", "email unsubscribe link");
-    if (!blackFriday) await applyPatientAction(patientId, "opted-out");
+    const christmasList = blackFriday ? null : await optOutChristmasListEmail(patientId, "email unsubscribe link");
+    if (!blackFriday && !christmasList) await applyPatientAction(patientId, "opted-out");
   } catch {
     return fromForm
       ? Response.redirect(new URL(`/unsubscribe?status=error&p=${patientId}&t=${token}`, url.origin), 303)

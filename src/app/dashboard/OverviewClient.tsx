@@ -31,6 +31,7 @@ import {
   type ExplorerMetric,
 } from "@/components/overview/OverviewV3";
 import ov from "@/components/overview/overview.module.css";
+import DecemberCampaignCard from "@/components/overview/DecemberCampaignCard";
 import LeadExportButtons from "@/components/leads/LeadExportButtons";
 import { getCachedData, setCachedData } from "@/lib/dashboard-data-cache";
 import { useAuth } from "@/contexts/AuthContext";
@@ -370,6 +371,8 @@ function OverviewContent({
             </div>
             {data.errors.leads ? <SectionError message={data.errors.leads} onRetry={onRetry} /> : <LeadJourney stages={data.leadFunnel} />}
           </section>
+
+          <DecemberCampaignCard />
         </div>
 
         <aside className={ov.rail} aria-label="Today">

@@ -41,6 +41,7 @@ import type {
   LeadViewCounts
 } from "@/lib/leads/summary";
 import { GiftCardRequestCard } from "@/components/leads/GiftCardParts";
+import { XmasRequestPanel } from "@/components/leads/XmasRequestPanel";
 import {
   BLACK_FRIDAY_OFFER_CODE,
   isGiftCardLead,
@@ -1141,6 +1142,8 @@ export function LeadDetailsModal({
           {isGiftCardLead(lead) && (
             <GiftCardRequestCard lead={lead} canUpdate={canUpdate} getAuthHeaders={getAuthHeaders} onUpdated={onStatusChange} />
           )}
+
+          <XmasRequestPanel offerCode={lead.offerCode} message={lead.message} />
 
           <ClassificationCard
             lead={lead}
