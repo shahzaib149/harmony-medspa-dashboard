@@ -67,7 +67,7 @@
           },
           {
             "name": "country",
-            "value": "{{ifempty(1.callView_callerCountryCode; \"US\")}}"
+            "value": "{{if(ifempty(1.callView_callerCountryCode; \"US\") = \"1\" | ifempty(1.callView_callerCountryCode; \"US\") = \"+1\"; \"US\"; ifempty(1.callView_callerCountryCode; \"US\"))}}"
           },
           {
             "name": "in_state",
@@ -227,9 +227,8 @@
                 "conditions": [
                   [
                     {
-                      "a": "{{length(5.array)}}",
-                      "o": "number:greater",
-                      "b": "0"
+                      "a": "{{first(map(5.array; \"id\"))}}",
+                      "o": "exist"
                     },
                     {
                       "a": "{{first(map(5.array; \"gc\"))}}",

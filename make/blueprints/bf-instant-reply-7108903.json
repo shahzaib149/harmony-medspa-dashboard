@@ -142,7 +142,7 @@
                 "record": {
                   "fld1FMN5z1AmpuoMT": "Black Friday 2026",
                   "fldDVB0sh2MfAjSfd": "BF-Instant",
-                  "fld5AHOFq2WMropw0": "{{1.lead_id}}",
+                  "fld5AHOFq2WMropw0": "{{add(emptyarray; 1.lead_id)}}",
                   "fldAhnGoIhtd2FliR": "Email",
                   "fldOwJrqyhOYzuQhN": "{{if(4.status = \"rejected\"; \"rejected\"; \"sent\")}}",
                   "fldUkbpPHJ2xy3Bm4": "{{4.`_id`}}",
@@ -287,7 +287,7 @@
                 "record": {
                   "fld1FMN5z1AmpuoMT": "Black Friday 2026",
                   "fldDVB0sh2MfAjSfd": "BF-Instant",
-                  "fld5AHOFq2WMropw0": "{{1.lead_id}}",
+                  "fld5AHOFq2WMropw0": "{{add(emptyarray; 1.lead_id)}}",
                   "fldAhnGoIhtd2FliR": "SMS",
                   "fldOwJrqyhOYzuQhN": "{{if(contains(split(\"sent,queued,scheduled\"; \",\"); first(map(8.body; \"status\"))); \"sent\"; \"rejected\")}}",
                   "fldUkbpPHJ2xy3Bm4": "{{first(map(8.body; \"_id\"))}}",

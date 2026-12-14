@@ -92,13 +92,17 @@
                   [
                     {
                       "a": "{{1.step}}",
-                      "o": "text:equal",
-                      "b": "Handoff"
+                      "b": "Handoff",
+                      "o": "text:equal"
                     },
                     {
                       "a": "{{length(2.`Nurture Enrollments`)}}",
-                      "o": "number:equal",
-                      "b": "0"
+                      "b": "0",
+                      "o": "number:equal"
+                    },
+                    {
+                      "a": "{{2.id}}",
+                      "o": "exist"
                     }
                   ]
                 ]
@@ -109,7 +113,7 @@
                 "typecast": false,
                 "useColumnId": false,
                 "record": {
-                  "fld8i73FhIEtLHJ3N": "{{2.id}}",
+                  "fld8i73FhIEtLHJ3N": "{{add(emptyarray; 2.id)}}",
                   "fldTgemVZ7IWACtES": "Day 1 SMS",
                   "fldUVWoyenIdnVqv8": "{{addDays(now; 2)}}",
                   "fldwrrNqUkwcqdw83": "Active"
@@ -140,8 +144,12 @@
                   [
                     {
                       "a": "{{1.step}}",
-                      "o": "text:notequal",
-                      "b": "Handoff"
+                      "b": "Handoff",
+                      "o": "text:notequal"
+                    },
+                    {
+                      "a": "{{2.id}}",
+                      "o": "exist"
                     }
                   ]
                 ]
@@ -300,7 +308,7 @@
                         "record": {
                           "fld1FMN5z1AmpuoMT": "Black Friday 2026",
                           "fldDVB0sh2MfAjSfd": "{{1.step}}",
-                          "fld5AHOFq2WMropw0": "{{2.id}}",
+                          "fld5AHOFq2WMropw0": "{{add(emptyarray; 2.id)}}",
                           "fldAhnGoIhtd2FliR": "Email",
                           "fldOwJrqyhOYzuQhN": "{{if(8.status = \"rejected\"; \"rejected\"; \"sent\")}}",
                           "fldUkbpPHJ2xy3Bm4": "{{8.`_id`}}",
@@ -379,7 +387,7 @@
                         "record": {
                           "fld1FMN5z1AmpuoMT": "Black Friday 2026",
                           "fldDVB0sh2MfAjSfd": "{{1.step}}",
-                          "fld5AHOFq2WMropw0": "{{2.id}}",
+                          "fld5AHOFq2WMropw0": "{{add(emptyarray; 2.id)}}",
                           "fldAhnGoIhtd2FliR": "SMS",
                           "fldOwJrqyhOYzuQhN": "{{if(contains(split(\"sent,queued,scheduled\"; \",\"); first(map(9.body; \"status\"))); \"sent\"; \"rejected\")}}",
                           "fldUkbpPHJ2xy3Bm4": "{{first(map(9.body; \"_id\"))}}",
