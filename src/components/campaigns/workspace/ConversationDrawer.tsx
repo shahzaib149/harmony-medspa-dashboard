@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { ArrowUpRight, Mail, MessageSquare, X } from "lucide-react";
 import type { Conversation } from "@/components/campaigns/CampaignConversationTable";
@@ -37,7 +38,9 @@ export default function ConversationDrawer({
   const delivery = !total ? "No messages yet" : failed === 0 ? "All delivered" : failed === total ? "None delivered" : `${failed} failed`;
   const sequence = conversation.messages.find((m) => m.sequence)?.sequence ?? "Harmony Med Spa";
 
-  return (
+  // Portal to <body>: a transformed or filtered ancestor (the page entry animation) would
+  // otherwise become the fixed backdrop's containing block and clip the drawer to the content area.
+  return createPortal(
     <div className={d.backdrop} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <aside role="dialog" aria-modal="true" aria-labelledby="conversation-title" className={d.drawer}>
         <header className={d.head}>
@@ -73,6 +76,7 @@ export default function ConversationDrawer({
           </footer>
         ) : null}
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }

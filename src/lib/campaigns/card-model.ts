@@ -5,6 +5,7 @@ import { BLACK_FRIDAY_NAME, BLACK_FRIDAY_PATH, type BlackFridayCampaignSummary }
 import { GIFT_CARDS_NAME, GIFT_CARDS_PATH, type GiftCardCampaignSummary } from "@/lib/gift-cards/campaign";
 import { LYRA_NAME, LYRA_PATH, type LyraCampaignSummary } from "@/lib/lyra/campaign";
 import { DEFAULT_CAMPAIGN_LABEL } from "@/lib/reactivation/model";
+import { XMAS_BROAD_NAME, XMAS_BROAD_PATH, XMAS_LIST_NAME, XMAS_LIST_PATH, type XmasBroadSummary, type XmasListSummary } from "@/lib/xmas/campaign";
 import { REACTIVATION_PATH, type ReactivationCampaignSummary } from "@/lib/reactivation/campaign";
 
 export type CardIcon = "zap" | "branch" | "sparkles" | "gift" | "heart";
@@ -40,7 +41,7 @@ export function percent(part: number, total: number) {
 const n = (value: number) => value.toLocaleString("en-US");
 export const usd = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: value % 1 ? 2 : 0 });
 
-export const ACCENTS = { blackFriday: "#B9786A", giftCards: "#C8A46A", lyra: "#A8545A", reactivation: "#6F9A82" } as const;
+export const ACCENTS = { blackFriday: "#B9786A", giftCards: "#C8A46A", lyra: "#A8545A", reactivation: "#6F9A82", xmasBroad: "#8C2F39", xmasList: "#3F6B4F" } as const;
 
 export function registryCard(c: CampaignSummary): CampaignCardModel {
   return {
@@ -123,5 +124,33 @@ export function lyraCard(l: LyraCampaignSummary): CampaignCardModel {
     stats: [["From QR", n(l.metrics.qr)], ["Email opt-ins", n(l.metrics.emailOptIns)], ["Text opt-ins", n(l.metrics.smsOptIns)]],
     lastActivity: l.lastActivity,
     featured: l.status === "Active",
+  };
+}
+
+export const XMAS_BROAD_DESCRIPTION = "Texts and emails to the Black Friday audience pushing Christmas bookings. Dec 15, 18 and 23.";
+
+export function xmasBroadCard(x: XmasBroadSummary): CampaignCardModel {
+  return {
+    key: "christmas-broad", name: XMAS_BROAD_NAME, description: XMAS_BROAD_DESCRIPTION, href: XMAS_BROAD_PATH, status: x.status, type: "Automatic",
+    channels: ["Email", "SMS"], chips: ["Marketing", "Seasonal"], accent: ACCENTS.xmasBroad, icon: "sparkles",
+    headline: { value: x.metrics.reached, label: "people reached" },
+    ring: { percent: percent(x.metrics.reached, x.metrics.eligible), label: "of the list" },
+    stats: [["Texts sent", n(x.metrics.textsSent)], ["Emails sent", n(x.metrics.emailsSent)], ["Unsubscribed", n(x.metrics.unsubscribed)]],
+    lastActivity: x.lastActivity,
+    featured: x.status === "Active",
+  };
+}
+
+export const XMAS_LIST_DESCRIPTION = "Daily gift email and text to people who joined the Christmas list, plus request confirmations. Dec 14–25.";
+
+export function xmasListCard(x: XmasListSummary): CampaignCardModel {
+  return {
+    key: "christmas-list", name: XMAS_LIST_NAME, description: XMAS_LIST_DESCRIPTION, href: XMAS_LIST_PATH, status: x.status, type: "Automatic",
+    channels: ["Email", "SMS"], chips: ["Transactional"], accent: ACCENTS.xmasList, icon: "gift",
+    headline: { value: x.metrics.members, label: x.metrics.members === 1 ? "subscriber" : "subscribers" },
+    ring: x.today ? { percent: percent(x.metrics.todaySent, x.metrics.reachable), label: `day ${x.today} sent` } : { percent: percent(x.metrics.booked, x.metrics.requests), label: "booked" },
+    stats: [["Days sent", `${x.metrics.daysSent} of 12`], ["Requests", n(x.metrics.requests)], ["Purchased", x.metrics.revenue ? usd(x.metrics.revenue) : n(x.metrics.purchased)]],
+    lastActivity: x.lastActivity,
+    featured: x.status === "Active",
   };
 }
