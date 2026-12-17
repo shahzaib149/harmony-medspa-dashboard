@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildXmasBroad, buildXmasList, xmasDayToday, type BroadContact, type ListMember } from "../src/lib/xmas/campaign";
 import { xmasBroadCard, xmasListCard } from "../src/lib/campaigns/card-model";
-import { summarizeXmasBroad, summarizeXmasList } from "../src/lib/xmas/campaign";
+import { isLyra, memberTimeline, messagesReceived, sourceLabel, summarizeXmasBroad, summarizeXmasList } from "../src/lib/xmas/campaign";
 import type { Lead } from "../src/lib/leads/map-lead";
 
 const contact = (over: Partial<BroadContact>): BroadContact => ({
@@ -124,4 +124,24 @@ test("requests carry purchases and list membership; only consenting requesters c
   assert.equal(data.metrics.revenue, 374.5);
   assert.equal(data.metrics.requestersOnList, 3);
   assert.equal("requestState" in summarizeXmasList(data), false);
+});
+
+test("a member's timeline lists the teaser, each day sent with its copy, then what is still to come", () => {
+  const copy = [1, 2, 3, 4, 5].map((day) => ({ day, title: `Gift ${day}`, emailSubject: `Day ${day} is open`, emailPreheader: "Today only", smsText: `Text ${day}`, approved: true }));
+  const lyra = member({ id: "k", source: "Lyra Event", email: "k@example.test", phone: "", emailOptIn: true, smsOptIn: false, sentSteps: ["XMAS-Teaser", "XMAS-D01", "XMAS-D02", "XMAS-D03"] });
+  const entries = memberTimeline(lyra, copy, new Date("2026-12-17T12:00:00Z")); // Day 4 morning, before the send
+  assert.deepEqual(entries.map((e) => e.kind).slice(0, 5), ["joined", "teaser", "sent", "sent", "sent"]);
+  assert.equal(entries[2].title, "Day 1: Gift 1");
+  assert.equal(entries[2].emailSubject, "Day 1 is open");
+  assert.equal(entries[2].email, true);
+  assert.equal(entries[2].text, false); // never agreed to texts
+  assert.equal(entries[5].kind, "upcoming");
+  assert.equal(entries[5].day, 4);
+  assert.equal(entries.at(-1)?.day, 12);
+  assert.equal(messagesReceived(lyra), 4);
+  assert.equal(sourceLabel("Lyra Event"), "Lyra event");
+  assert.equal(isLyra(lyra), true);
+  // Fully unsubscribed: past days stay in the history, nothing upcoming.
+  const gone = member({ id: "g", email: "g@example.test", emailOptIn: true, unsubscribedEmail: true, sentSteps: ["XMAS-D01"] });
+  assert.deepEqual(memberTimeline(gone, copy, new Date("2026-12-17T12:00:00Z")).map((e) => e.kind), ["joined", "sent"]);
 });

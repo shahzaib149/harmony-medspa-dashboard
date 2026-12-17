@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useCallback, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowUpRight, CheckCircle2, DollarSign, Eye, Gift, Mail, MessageSquare, RefreshCw, Sparkles, UserPlus, Users, Undo2 } from "lucide-react";
+import { ArrowUpRight, ChevronRight, DollarSign, Eye, Gift, Mail, MessageSquare, RefreshCw, UserPlus, Users, Undo2 } from "lucide-react";
+import XmasMessagesDrawer from "@/components/campaigns/workspace/XmasMessagesDrawer";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Toast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
@@ -15,14 +16,16 @@ import {
   workspace as s,
 } from "@/components/campaigns/workspace/parts";
 import { formatCampaignDate } from "@/lib/campaigns/campaign-date";
-import { paginate, relativeTime } from "@/lib/campaigns/paginate";
+import { paginate } from "@/lib/campaigns/paginate";
 import { XMAS_DAY_TITLES, xmasDayFromCode } from "@/lib/campaigns/december";
-import { buildXmasList, canEmail, canText, daysReceived, type ListMember, type RequestState } from "@/lib/xmas/campaign";
+import { buildXmasList, canEmail, canText, daysReceived, isLyra, messagesReceived, sourceLabel, type ListMember, type RequestState } from "@/lib/xmas/campaign";
 import type { XmasListWorkspace } from "@/lib/xmas/server";
 import type { Lead } from "@/lib/leads/map-lead";
 
-type TabKey = "overview" | "subscribers" | "requests";
-const TABS: TabKey[] = ["overview", "subscribers", "requests"];
+type TabKey = "requests" | "list" | "daily";
+const TABS: TabKey[] = ["requests", "list", "daily"];
+/** Old links (?tab=overview / ?tab=subscribers) land on the matching new tab. */
+const LEGACY_TABS: Record<string, TabKey> = { overview: "requests", subscribers: "list" };
 const n = (value: number) => value.toLocaleString("en-US");
 const usd = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: value % 1 ? 2 : 0 });
 const shortDate = (iso: string) => new Date(`${iso}T12:00:00-05:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/New_York" });
@@ -37,12 +40,13 @@ export default function XmasListCampaign({ initial, initialError }: { initial: X
   const pathname = usePathname();
   const params = useSearchParams();
   const now = useNow();
-  const tabParam = params.get("tab") as TabKey | null;
-  const tab: TabKey = tabParam && TABS.includes(tabParam) ? tabParam : "overview";
+  const tabParam = params.get("tab") ?? "";
+  const tab: TabKey = TABS.includes(tabParam as TabKey) ? (tabParam as TabKey) : LEGACY_TABS[tabParam] ?? "requests";
   const [data, setData] = useState(initial);
   const [error, setError] = useState(initialError);
   const [refreshing, setRefreshing] = useState(false);
   const [lead, setLead] = useState<Lead | null>(null);
+  const [member, setMember] = useState<ListMember | null>(null);
   const setTab = (key: TabKey) => router.replace(`${pathname}?tab=${key}`, { scroll: false });
 
   async function refresh() {
@@ -68,7 +72,7 @@ export default function XmasListCampaign({ initial, initialError }: { initial: X
     setLead((current) => (current && current.id === updated.id ? updated : current));
     setData((current) => {
       if (!current) return current;
-      const rebuilt = buildXmasList(current.members, current.requests.map((l) => (l.id === updated.id ? updated : l)), new Date(current.generatedAt), current.requestState);
+      const rebuilt = buildXmasList(current.members, current.requests.map((l) => (l.id === updated.id ? updated : l)), new Date(current.generatedAt), current.requestState, current.copy);
       return { ...rebuilt, status: current.status, generatedAt: current.generatedAt };
     });
   }, []);
@@ -84,6 +88,7 @@ export default function XmasListCampaign({ initial, initialError }: { initial: X
 
   const m = data.metrics;
   const nowMs = now || Date.parse(data.generatedAt);
+  const lyraCount = data.members.filter(isLyra).length;
   const today = data.today ? data.days[data.today - 1] : null;
   const note = today
     ? <>Today is Day {today.day}: <b>{today.title}</b>. The daily email and text go out at 9 AM ET.</>
@@ -92,188 +97,154 @@ export default function XmasListCampaign({ initial, initialError }: { initial: X
   return (
     <div className={h.page}>
       <CampaignHead
-        eyebrow="Seasonal · Transactional · Christmas list · Email and text"
+        eyebrow="Seasonal · Transactional · Gift requests and daily messages"
         title="12 Days Christmas List"
         status={data.status}
-        description="People who joined Harmony's Christmas list on the website calendar, the popup or at Lyra. Each day from Dec 14 to 25 they get that day's gift by email and/or text, and anyone who requests a gift gets a confirmation."
+        description="Two parts. Gift requests are people who asked for a day's gift on /christmas; staff follow each one up. The message list is everyone who agreed to the daily Christmas gift email or text (Dec 14 to 25): website signups, gift requesters and the Lyra event guests."
         note={note}
         actions={<>
           <button type="button" className={h.ghost} onClick={() => void refresh()} disabled={refreshing}><RefreshCw size={14} className={refreshing ? "animate-spin" : ""} aria-hidden="true" /> Refresh</button>
-          <button type="button" className={h.primary} onClick={() => setTab("requests")}>View requests <ArrowUpRight size={14} aria-hidden="true" /></button>
+          <button type="button" className={h.primary} onClick={() => setTab("list")}>Who gets messages <ArrowUpRight size={14} aria-hidden="true" /></button>
         </>}
         cells={[
-          { label: "Subscribers", value: m.members, sub: `${n(m.reachable)} can be reached` },
-          { label: "Email opt-ins", value: m.emailOptIns, sub: `${n(m.smsOptIns)} by text · ${n(m.unsubscribed)} unsubscribed` },
-          { label: today ? `Day ${today.day} sent` : "Days sent", value: today ? m.todaySent : `${m.daysSent} of 12`, sub: today ? `of ${n(m.reachable)} subscribers` : `${n(m.messages)} daily messages` },
           { label: "Gift requests", value: m.requests, sub: `${n(m.contacted)} contacted · ${n(m.booked)} booked` },
           { label: "Purchased", value: m.purchased, sub: m.purchased ? `${usd(m.revenue)} in Christmas sales` : "Hayden marks each sale", tone: m.purchased ? "ok" : undefined },
+          { label: "On message list", value: m.members, sub: `${n(m.emailOptIns)} by email · ${n(m.smsOptIns)} by text` },
+          { label: today ? `Day ${today.day} message` : "Days sent", value: today ? m.todaySent : `${m.daysSent} of 12`, sub: today ? `sent of ${n(m.reachable)} · goes out 9 AM ET` : `${n(m.messages)} daily messages` },
+          { label: "Unsubscribed", value: m.unsubscribed, sub: "from email or text" },
         ]}
       />
       {error ? <p className={h.alert} role="alert">{error}</p> : null}
 
       <CampaignTabs label="Christmas list sections" active={tab} onChange={setTab} tabs={[
-        { key: "overview", label: "Overview" },
-        { key: "subscribers", label: "Subscribers", count: m.members },
-        { key: "requests", label: "Requests", count: m.requests },
+        { key: "requests", label: "Gift subscribers", count: m.requests },
+        { key: "list", label: "Message subscribers", count: m.members },
+        { key: "daily", label: "Daily messages", count: 12 },
       ]} />
 
       <div className={h.body}>
-        {tab === "overview" && <Overview data={data} nowMs={nowMs} onOpen={setLead} onTab={setTab} />}
-        {tab === "subscribers" && <Subscribers members={data.members} />}
+        {tab === "list" && <MessageList members={data.members} lyraCount={lyraCount} onOpen={setMember} />}
+        {tab === "daily" && <DailyMessages days={data.days} />}
         {tab === "requests" && <Requests requests={data.requests} state={data.requestState} onOpen={setLead} onChanged={() => void refresh()} />}
       </div>
 
       <CampaignLeadModal lead={lead} onClose={() => setLead(null)} onUpdated={applyUpdate} />
+      {member ? <XmasMessagesDrawer member={member} copy={data.copy} nowMs={nowMs} onClose={() => setMember(null)} /> : null}
     </div>
-  );
-}
-
-function Bar({ label, value, total, icon }: { label: string; value: number; total: number; icon: React.ReactNode }) {
-  const width = total ? Math.min(100, Math.round((value / total) * 100)) : 0;
-  return (
-    <li className="space-y-1.5">
-      <div className="flex items-center justify-between gap-3 text-sm">
-        <span className="inline-flex items-center gap-2 font-semibold text-[var(--text-primary)]">{icon}{label}</span>
-        <span className="tabular-nums text-[var(--text-secondary)]"><b className="text-[var(--text-primary)]">{n(value)}</b> · {total ? `${width}%` : "—"}</span>
-      </div>
-      <div className="h-2 overflow-hidden rounded-full bg-[var(--border-subtle,rgba(0,0,0,.06))]" role="presentation">
-        <div className="h-full rounded-full bg-[#3F6B4F]" style={{ width: `${width}%` }} />
-      </div>
-    </li>
   );
 }
 
 const DAY_TONE = { done: "success", today: "gold", upcoming: "muted" } as const;
 const DAY_LABEL = { done: "Sent", today: "Today", upcoming: "Upcoming" } as const;
 
-function Overview({ data, nowMs, onOpen, onTab }: { data: XmasListWorkspace; nowMs: number; onOpen: (l: Lead) => void; onTab: (t: TabKey) => void }) {
-  const m = data.metrics;
-  const recent = data.requests.slice(0, 6);
-  return (
-    <div className="space-y-5">
-      <section className={`${s.panel} ${s.panelPad}`} aria-labelledby="xl-days">
-        <h2 id="xl-days" className={s.panelTitle}>The twelve days</h2>
-        <p className={s.panelText}>Subscribers each day&apos;s gift went to, and the requests it brought in.</p>
-        <ol className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {data.days.map((day) => (
-            <li key={day.day} className="rounded-2xl border border-[var(--border-subtle)] p-3.5" style={day.state === "today" ? { borderColor: "#3F6B4F", boxShadow: "0 0 0 1px #3F6B4F inset" } : undefined}>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-extrabold uppercase tracking-[.14em] text-[var(--text-muted)]">Day {day.day} · {shortDate(day.date)}</span>
-                <Tag tone={DAY_TONE[day.state]}>{DAY_LABEL[day.state]}</Tag>
-              </div>
-              <p className="mt-1.5 truncate text-sm font-semibold text-[var(--text-primary)]" title={day.title}>{day.title}</p>
-              <p className="mt-1 text-xs tabular-nums text-[var(--text-secondary)]">{day.state === "upcoming" ? "Not sent yet" : `Sent to ${n(day.sent)}`} · {n(day.requests)} {day.requests === 1 ? "request" : "requests"}{day.booked ? ` · ${n(day.booked)} booked` : ""}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
-      <div className="grid gap-5 lg:grid-cols-3">
-        <section className={`${s.panel} ${s.panelPad}`} aria-labelledby="xl-src">
-          <h2 id="xl-src" className={s.panelTitle}>Where they joined</h2>
-          <p className={s.panelText}>The Source on each Christmas list row.</p>
-          <ul className="mt-4 space-y-4">
-            {data.sources.length ? data.sources.map((src) => <Bar key={src.source} label={src.source} value={src.count} total={m.members} icon={<Users size={15} aria-hidden="true" />} />)
-              : <li className={s.panelText}>Nobody has joined yet.</li>}
-          </ul>
-        </section>
-        <section className={`${s.panel} ${s.panelPad}`} aria-labelledby="xl-optins">
-          <h2 id="xl-optins" className={s.panelTitle}>Opt-ins</h2>
-          <p className={s.panelText}>Unsubscribed channels are not counted.</p>
-          <ul className="mt-4 space-y-4">
-            <Bar label="Email" value={m.emailOptIns} total={m.members} icon={<Mail size={15} aria-hidden="true" />} />
-            <Bar label="Text" value={m.smsOptIns} total={m.members} icon={<MessageSquare size={15} aria-hidden="true" />} />
-          </ul>
-        </section>
-        <section className={`${s.panel} ${s.panelPad}`} aria-labelledby="xl-follow">
-          <h2 id="xl-follow" className={s.panelTitle}>Request follow-up</h2>
-          <p className={s.panelText}>From each request&apos;s Status in Leads.</p>
-          <ul className="mt-4 space-y-4">
-            <Bar label="Contacted" value={m.contacted} total={m.requests} icon={<MessageSquare size={15} aria-hidden="true" />} />
-            <Bar label="Booked" value={m.booked} total={m.requests} icon={<Sparkles size={15} aria-hidden="true" />} />
-            <Bar label="Purchased" value={m.purchased} total={m.requests} icon={<CheckCircle2 size={15} aria-hidden="true" />} />
-            <Bar label="Added to the list" value={m.requestersOnList} total={m.requests} icon={<UserPlus size={15} aria-hidden="true" />} />
-          </ul>
-        </section>
-      </div>
-      <section className={`${s.panel} ${s.panelPad}`} aria-labelledby="xl-recent">
-        <div className={s.panelHead}>
-          <h2 id="xl-recent" className={s.panelTitle}>Latest gift requests</h2>
-          <button type="button" className={s.btn} onClick={() => onTab("requests")}>All requests</button>
-        </div>
-        {recent.length ? (
-          <ul className={s.feed}>
-            {recent.map((l) => {
-              const day = xmasDayFromCode(l.offerCode);
-              return (
-                <li key={l.id}>
-                  <button type="button" className={`${s.feedItem} w-full text-left`} onClick={() => onOpen(l)}>
-                    <span className={s.feedIcon}><Gift size={15} /></span>
-                    <span className="min-w-0"><span className={`${s.feedTitle} block`}>{l.name || "Guest (no name)"}</span><span className={`${s.feedText} block`}>{day ? `Day ${day}: ${XMAS_DAY_TITLES[day]}` : l.offerCode} · {l.status || "New"}</span></span>
-                    <span className={s.feedTime}>{relativeTime(l.createdAt, nowMs)}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        ) : <EmptyState icon={<Gift size={20} />} title="No requests yet" text="When someone requests a day's gift on /christmas, it appears here and in Leads." />}
-      </section>
-    </div>
-  );
-}
+const GROUPS = [
+  { value: "all", label: "Everyone" },
+  { value: "website", label: "Website signups" },
+  { value: "request", label: "Gift requesters" },
+  { value: "lyra", label: "Lyra event guests" },
+] as const;
+const groupOf = (m: ListMember) => (isLyra(m) ? "lyra" : m.source === "12 Days Request" ? "request" : "website");
+const lastDay = (m: ListMember) => daysReceived(m).at(-1) ?? null;
 
-function Subscribers({ members }: { members: ListMember[] }) {
+function MessageList({ members, lyraCount, onOpen }: { members: ListMember[]; lyraCount: number; onOpen: (m: ListMember) => void }) {
   const [query, setQuery] = useState("");
-  const [source, setSource] = useState("all");
-  const [page, setPage] = useState(1);
-  const [size, setSize] = useState(20);
-  const sources = useMemo(() => [...new Set(members.map((m) => m.source).filter(Boolean))].sort(), [members]);
+  const [group, setGroup] = useState("all");
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return members.filter((m) => (source === "all" || m.source === source) && (!q || `${m.name} ${m.email} ${m.phone}`.toLowerCase().includes(q)));
-  }, [members, query, source]);
-  const view = paginate(filtered, page, size);
+    return members.filter((m) => (group === "all" || groupOf(m) === group) && (!q || `${m.name} ${m.email} ${m.phone}`.toLowerCase().includes(q)));
+  }, [members, query, group]);
+  // Lyra guests are listed apart: they joined at the event, not on the website.
+  const sections = [
+    { key: "main", title: "Website signups and gift requesters", text: "Joined on /christmas: the calendar, the popup or a gift request.", rows: filtered.filter((m) => !isLyra(m)) },
+    { key: "lyra", title: "Joined at the Lyra event", text: "Signed up at Lyra and ticked the 12 Days of Christmas reveals box, so they get the same daily messages.", rows: filtered.filter(isLyra) },
+  ].filter((x) => x.rows.length);
 
   return (
-    <section className={`${s.panel} overflow-hidden`} aria-label="Christmas list subscribers">
-      <div className={s.toolbar}>
-        <div className={s.toolbarRow} style={{ "--filters": 1 } as CSSProperties}>
-          <SearchField value={query} onChange={(v) => { setQuery(v); setPage(1); }} placeholder="Search name, email or phone" />
-          <FilterSelect label="Joined from" value={source} onChange={(v) => { setSource(v); setPage(1); }} options={[{ value: "all", label: "Any source" }, ...sources.map((x) => ({ value: x, label: x }))]} />
+    <div className="space-y-5">
+      <section className={`${s.panel} overflow-hidden`} aria-label="Message list filters">
+        <div className={s.toolbar}>
+          <div className={s.toolbarRow} style={{ "--filters": 1 } as CSSProperties}>
+            <SearchField value={query} onChange={setQuery} placeholder="Search name, email or phone" />
+            <FilterSelect label="Joined from" value={group} onChange={setGroup} options={GROUPS.map((g) => ({ value: g.value, label: g.value === "lyra" ? `${g.label} (${lyraCount})` : g.label }))} />
+          </div>
+          <div className={s.toolbarMeta}>
+            <span>{n(filtered.length)} of {n(members.length)} people · click a person to see every message they got</span>
+            {query || group !== "all" ? <ClearFilters onClear={() => { setQuery(""); setGroup("all"); }} /> : null}
+          </div>
         </div>
-        <div className={s.toolbarMeta}>
-          <span>{n(filtered.length)} of {n(members.length)} subscribers</span>
-          {query || source !== "all" ? <ClearFilters onClear={() => { setQuery(""); setSource("all"); setPage(1); }} /> : null}
-        </div>
-      </div>
-      {view.total ? (
-        <>
+      </section>
+      {sections.length ? sections.map((section) => (
+        <section key={section.key} className={`${s.panel} overflow-hidden`} aria-labelledby={`xl-${section.key}`}>
+          <div className={`${s.panelPad} pb-0`}>
+            <h2 id={`xl-${section.key}`} className={s.panelTitle}>{section.title} <span className="text-[var(--text-muted)]">· {n(section.rows.length)}</span></h2>
+            <p className={s.panelText}>{section.text}</p>
+          </div>
           <div className={s.tableWrap}>
             <table className={s.table}>
-              <colgroup><col style={{ width: "32%" }} /><col style={{ width: "17%" }} /><col style={{ width: "15%" }} /><col style={{ width: "14%" }} /><col /></colgroup>
-              <thead><tr><th>Subscriber</th><th>Joined from</th><th>Gets</th><th>Days received</th><th>Joined</th></tr></thead>
+              <colgroup><col style={{ width: "30%" }} /><col style={{ width: "16%" }} /><col style={{ width: "15%" }} /><col style={{ width: "13%" }} /><col /><col style={{ width: 56 }} /></colgroup>
+              <thead><tr><th>Person</th><th>Joined from</th><th>Gets</th><th>Messages</th><th>Last message</th><th><span className={s.srOnly}>Open</span></th></tr></thead>
               <tbody>
-                {view.rows.map((m) => (
-                  <tr key={m.id}>
-                    <td><div className={s.cellMain}><Avatar name={m.name} /><div className="min-w-0"><p className={s.cellName}>{m.name}</p><p className={s.cellSub}>{m.email || m.phone}</p></div></div></td>
-                    <td>{m.source || "—"}</td>
-                    <td>{m.unsubscribedEmail || m.unsubscribedSms ? <Tag tone="warning">{optIns(m)}</Tag> : optIns(m)}</td>
-                    <td className={s.num}>{daysReceived(m).length} of 12</td>
-                    <td className={s.num}>{formatCampaignDate(m.joinedAt)}</td>
-                  </tr>
-                ))}
+                {section.rows.map((m) => {
+                  const last = lastDay(m);
+                  return (
+                    <tr key={m.id} tabIndex={0} onClick={() => onOpen(m)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(m); } }} aria-label={`Show messages sent to ${m.name}`}>
+                      <td><div className={s.cellMain}><Avatar name={m.name} /><div className="min-w-0"><p className={s.cellName}>{m.name}</p><p className={s.cellSub}>{m.email || m.phone}</p></div></div></td>
+                      <td><Tag tone={isLyra(m) ? "gold" : "muted"}>{sourceLabel(m.source)}</Tag></td>
+                      <td>{m.unsubscribedEmail || m.unsubscribedSms ? <Tag tone="warning">{optIns(m)}{m.unsubscribedEmail && m.unsubscribedSms ? "" : " (one unsubscribed)"}</Tag> : optIns(m)}</td>
+                      <td className={s.num}>{n(messagesReceived(m))}</td>
+                      <td>{last ? <><span className="font-semibold text-[var(--text-primary)]">Day {last}</span> <span className={s.cellSub}>· {shortDate(`2026-12-${String(13 + last).padStart(2, "0")}`)}</span></> : <span className={s.cellSub}>{canEmail(m) || canText(m) ? "Starts with the next 9 AM send" : "None"}</span>}</td>
+                      <td><ChevronRight size={16} aria-hidden="true" className="text-[var(--text-muted)]" /></td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
           <div className={s.cards}>
-            {view.rows.map((m) => (
-              <div key={m.id} className={s.card}>
-                <div className="flex items-center justify-between gap-3"><div className={s.cellMain}><Avatar name={m.name} /><div className="min-w-0"><p className={s.cellName}>{m.name}</p><p className={s.cellSub}>{m.source || "—"} · {optIns(m)}</p></div></div><span className={s.cellSub}>{daysReceived(m).length}/12</span></div>
-              </div>
+            {section.rows.map((m) => (
+              <button key={m.id} type="button" className={`${s.card} w-full text-left`} onClick={() => onOpen(m)}>
+                <div className="flex items-center justify-between gap-3"><div className={s.cellMain}><Avatar name={m.name} /><div className="min-w-0"><p className={s.cellName}>{m.name}</p><p className={s.cellSub}>{sourceLabel(m.source)} · {optIns(m)}</p></div></div><span className={s.cellSub}>{n(messagesReceived(m))} msgs</span></div>
+              </button>
             ))}
           </div>
-          <TablePagination {...view} pageSize={size} noun="subscribers" onPage={setPage} onPageSize={(x) => { setSize(x); setPage(1); }} />
-        </>
-      ) : <EmptyState icon={<Users size={22} />} title={members.length ? "Nobody matches" : "No subscribers yet"} text={members.length ? "Try a different search or clear the filters." : "People who join on /christmas, the popup or at Lyra appear here."} />}
+        </section>
+      )) : <section className={s.panel}><EmptyState icon={<Users size={22} />} title={members.length ? "Nobody matches" : "Nobody on the list yet"} text={members.length ? "Try a different search or clear the filters." : "People who agree to the daily messages appear here."} /></section>}
+    </div>
+  );
+}
+
+function DailyMessages({ days }: { days: XmasListWorkspace["days"] }) {
+  return (
+    <section className={`${s.panel} ${s.panelPad}`} aria-labelledby="xl-daily">
+      <h2 id="xl-daily" className={s.panelTitle}>What goes out each day</h2>
+      <p className={s.panelText}>The email and text everyone on the message list gets at 9 AM ET, from the 12 Days Offers table. A day only sends once it&apos;s approved.</p>
+      <ol className="mt-4 space-y-3">
+        {days.map((day) => (
+          <li key={day.day} className="rounded-2xl border border-[var(--border-subtle)] p-4" style={day.state === "today" ? { borderColor: "#3F6B4F", boxShadow: "0 0 0 1px #3F6B4F inset" } : undefined}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[11px] font-extrabold uppercase tracking-[.14em] text-[var(--text-muted)]">Day {day.day} · {shortDate(day.date)}</p>
+                <p className="mt-1 text-[15px] font-semibold text-[var(--text-primary)]">{day.title}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {day.approved === false ? <Tag tone="warning">Not approved</Tag> : null}
+                <Tag tone={DAY_TONE[day.state]}>{DAY_LABEL[day.state]}</Tag>
+                <span className="text-xs tabular-nums text-[var(--text-secondary)]">{day.state === "upcoming" ? "Not sent yet" : `Sent to ${n(day.sent)}`} · {n(day.requests)} {day.requests === 1 ? "request" : "requests"}</span>
+              </div>
+            </div>
+            <div className="mt-3 grid gap-3 md:grid-cols-2">
+              <div className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.03))] p-3">
+                <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-secondary)]"><Mail size={13} aria-hidden="true" /> Email subject</p>
+                <p className="mt-1 text-sm text-[var(--text-primary)]">{day.emailSubject || <span className="text-[var(--text-muted)]">Not written yet</span>}</p>
+              </div>
+              <div className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.03))] p-3">
+                <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-secondary)]"><MessageSquare size={13} aria-hidden="true" /> Text message</p>
+                <p className="mt-1 whitespace-pre-line text-sm text-[var(--text-primary)]">{day.smsText || <span className="text-[var(--text-muted)]">Not written yet</span>}</p>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }
@@ -348,7 +319,7 @@ function Requests({ requests, state, onOpen, onChanged }: { requests: Lead[]; st
           <div className={s.tableWrap}>
             <table className={s.table}>
               <colgroup><col style={{ width: "24%" }} /><col style={{ width: "21%" }} /><col style={{ width: "10%" }} /><col style={{ width: "14%" }} /><col style={{ width: "15%" }} /><col /><col style={{ width: 64 }} /></colgroup>
-              <thead><tr><th>Lead</th><th>Gift</th><th>Status</th><th>Purchased</th><th>Christmas list</th><th>Requested</th><th><span className={s.srOnly}>Actions</span></th></tr></thead>
+              <thead><tr><th>Lead</th><th>Gift</th><th>Status</th><th>Purchased</th><th>Message list</th><th>Requested</th><th><span className={s.srOnly}>Actions</span></th></tr></thead>
               <tbody>
                 {view.rows.map((l) => {
                   const d = xmasDayFromCode(l.offerCode);

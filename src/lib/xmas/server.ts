@@ -7,7 +7,7 @@ import { CHRISTMAS_LIST_TABLE } from "@/lib/campaigns/december-server";
 import { XMAS_FILTER, decemberOfferFormula } from "@/lib/campaigns/december";
 import {
   buildXmasBroad, buildXmasList, summarizeXmasBroad, summarizeXmasList,
-  type BroadContact, type ListMember, type XmasBroadData, type XmasListData, type XmasPurchase,
+  type BroadContact, type ListMember, type XmasBroadData, type XmasDayCopy, type XmasListData, type XmasPurchase,
 } from "./campaign";
 
 /** Same tags as the campaigns overview: lead writes and the Refresh button expire them. */
@@ -74,6 +74,24 @@ function mapMember(record: AirtableRecord): ListMember {
   };
 }
 
+/** Airtable "12 Days Offers 2026": one row per day with the approved email subject and text. */
+const XMAS_OFFERS_TABLE = "tblqFRvaQ1cbgAQVm";
+const COPY_FIELDS = ["Day", "Title", "Email Subject", "Email Preheader", "SMS Text", "Approved"];
+
+function mapCopy(record: AirtableRecord): XmasDayCopy | null {
+  const f = record.fields;
+  const day = typeof f.Day === "number" ? f.Day : Number(f.Day);
+  if (!Number.isInteger(day) || day < 1 || day > 12) return null;
+  return {
+    day,
+    title: textField(f, "Title"),
+    emailSubject: textField(f, "Email Subject"),
+    emailPreheader: textField(f, "Email Preheader"),
+    smsText: textField(f, "SMS Text"),
+    approved: f.Approved === true,
+  };
+}
+
 async function loadBroad(full: boolean): Promise<XmasBroadData> {
   const records = await listRecords(BF_AUDIENCE_TABLE, query(full ? AUDIENCE_FIELDS : AUDIENCE_COUNT_FIELDS));
   return buildXmasBroad(records.map(mapContact));
@@ -81,11 +99,13 @@ async function loadBroad(full: boolean): Promise<XmasBroadData> {
 
 async function loadList(full: boolean): Promise<XmasListData> {
   const formula = decemberOfferFormula(XMAS_FILTER) ?? undefined;
-  const [members, leads] = await Promise.all([
+  const [members, leads, offers] = await Promise.all([
     listRecords(CHRISTMAS_LIST_TABLE, query(full ? LIST_FIELDS : LIST_COUNT_FIELDS)),
     listRecords("Leads", full ? new URLSearchParams(formula ? { filterByFormula: formula } : {}) : query(REQUEST_COUNT_FIELDS, formula)),
+    full ? listRecords(XMAS_OFFERS_TABLE, query(COPY_FIELDS)).catch(() => [] as AirtableRecord[]) : Promise.resolve([] as AirtableRecord[]),
   ]);
-  return buildXmasList(members.map(mapMember), leads.map(mapLead), new Date(), Object.fromEntries(leads.map((record) => [record.id, purchaseOf(record)])));
+  const copy = offers.map(mapCopy).filter((c): c is XmasDayCopy => c !== null).sort((a, b) => a.day - b.day);
+  return buildXmasList(members.map(mapMember), leads.map(mapLead), new Date(), Object.fromEntries(leads.map((record) => [record.id, purchaseOf(record)])), copy);
 }
 
 export async function xmasBroadSummary() {
@@ -100,4 +120,4 @@ export type XmasBroadWorkspace = XmasBroadData;
 export type XmasListWorkspace = XmasListData;
 
 export const cachedXmasBroadWorkspace = unstable_cache(() => loadBroad(true), ["xmas-broad-workspace-v1"], { tags: TAGS, revalidate: 120 });
-export const cachedXmasListWorkspace = unstable_cache(() => loadList(true), ["xmas-list-workspace-v1"], { tags: TAGS, revalidate: 120 });
+export const cachedXmasListWorkspace = unstable_cache(() => loadList(true), ["xmas-list-workspace-v2"], { tags: TAGS, revalidate: 120 });

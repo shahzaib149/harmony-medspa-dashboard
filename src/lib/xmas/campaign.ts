@@ -197,6 +197,81 @@ const isBooked = (l: Pick<Lead, "status">) => lower(l.status) === "booked";
 
 export type XmasDayState = "done" | "today" | "upcoming";
 
+/** One day's approved message copy (Airtable "12 Days Offers 2026"). */
+export type XmasDayCopy = {
+  day: number;
+  title: string;
+  emailSubject: string;
+  emailPreheader: string;
+  smsText: string;
+  approved: boolean;
+};
+
+const SOURCE_LABELS: Record<string, string> = {
+  "Website Calendar": "Website calendar",
+  "Website Popup": "Website popup",
+  "12 Days Request": "Gift request",
+  "Lyra Event": "Lyra event",
+};
+/** Plain label for a Christmas List Source. */
+export const sourceLabel = (source: string) => SOURCE_LABELS[source] ?? (source || "Unknown");
+export const isLyra = (m: Pick<ListMember, "source">) => m.source === "Lyra Event";
+
+/** Channels a member's messages went to: opted in and has the address. */
+const emailChannel = (m: ListMember) => m.emailOptIn && m.email.trim() !== "";
+const textChannel = (m: ListMember) => m.smsOptIn && m.phone.trim() !== "";
+
+export type TimelineEntry = {
+  key: string;
+  kind: "joined" | "teaser" | "sent" | "upcoming";
+  /** "YYYY-MM-DD" (ET) for days, an ISO time for "joined", "" for the teaser. */
+  date: string;
+  day: number | null;
+  title: string;
+  email: boolean;
+  text: boolean;
+  emailSubject: string;
+  emailPreheader: string;
+  smsText: string;
+};
+
+/** Messages received = the teaser plus each day marked in Sent Steps. */
+export const messagesReceived = (m: ListMember) => daysReceived(m).length + (m.sentSteps.includes("XMAS-Teaser") ? 1 : 0);
+
+/**
+ * What one person got, oldest first: when they joined, the teaser, each day sent (with that
+ * day's subject and text), then the days still to come if they can still be reached.
+ * Sent Steps marks a day once for both channels, so channels follow the person's opt-ins.
+ */
+export function memberTimeline(m: ListMember, copy: XmasDayCopy[], now = new Date()): TimelineEntry[] {
+  const byDay = new Map(copy.map((c) => [c.day, c]));
+  const todayKey = etDay(now);
+  const email = emailChannel(m);
+  const text = textChannel(m);
+  const entries: TimelineEntry[] = [{
+    key: "joined", kind: "joined", date: m.joinedAt, day: null,
+    title: `Joined from ${sourceLabel(m.source).toLowerCase()}`,
+    email: false, text: false, emailSubject: "", emailPreheader: "", smsText: "",
+  }];
+  if (m.sentSteps.includes("XMAS-Teaser")) {
+    entries.push({ key: "teaser", kind: "teaser", date: "", day: null, title: "Christmas teaser: the first gift opens Dec 14", email, text, emailSubject: "", emailPreheader: "", smsText: "" });
+  }
+  const reachable = canEmail(m) || canText(m);
+  for (const day of XMAS_DAYS) {
+    const c = byDay.get(day);
+    const date = xmasDayDate(day);
+    const sent = m.sentSteps.includes(xmasDayStep(day));
+    if (!sent && (!reachable || date < todayKey)) continue;
+    entries.push({
+      key: `day-${day}`, kind: sent ? "sent" : "upcoming", date, day,
+      title: `Day ${day}: ${c?.title || XMAS_DAY_TITLES[day]}`,
+      email: sent ? email : canEmail(m) && email, text: sent ? text : canText(m) && text,
+      emailSubject: c?.emailSubject ?? "", emailPreheader: c?.emailPreheader ?? "", smsText: c?.smsText ?? "",
+    });
+  }
+  return entries;
+}
+
 export type XmasListData = {
   name: string;
   status: XmasStatus;
@@ -221,15 +296,18 @@ export type XmasListData = {
     requestersOnList: number;
   };
   sources: { source: string; count: number }[];
-  days: { day: number; date: string; title: string; state: XmasDayState; sent: number; requests: number; booked: number }[];
+  days: { day: number; date: string; title: string; state: XmasDayState; sent: number; requests: number; booked: number; emailSubject: string; smsText: string; approved: boolean | null }[];
+  /** Each day's message copy, for the messages drawer. */
+  copy: XmasDayCopy[];
   today: number | null;
   lastActivity: string;
   generatedAt: string;
 };
 
-export type XmasListSummary = Omit<XmasListData, "members" | "requests" | "requestState">;
+export type XmasListSummary = Omit<XmasListData, "members" | "requests" | "requestState" | "copy">;
 
-export function buildXmasList(members: ListMember[], leads: Lead[], now = new Date(), purchases: Record<string, XmasPurchase> = {}): XmasListData {
+export function buildXmasList(members: ListMember[], leads: Lead[], now = new Date(), purchases: Record<string, XmasPurchase> = {}, copy: XmasDayCopy[] = []): XmasListData {
+  const copyByDay = new Map(copy.map((c) => [c.day, c]));
   const today = xmasDayToday(now);
   const todayKey = etDay(now);
   const requests = leads
@@ -241,7 +319,10 @@ export function buildXmasList(members: ListMember[], leads: Lead[], now = new Da
     return {
       day,
       date,
-      title: XMAS_DAY_TITLES[day],
+      title: copyByDay.get(day)?.title || XMAS_DAY_TITLES[day],
+      emailSubject: copyByDay.get(day)?.emailSubject ?? "",
+      smsText: copyByDay.get(day)?.smsText ?? "",
+      approved: copyByDay.has(day) ? copyByDay.get(day)!.approved : null,
       state: (date < todayKey ? "done" : date === todayKey ? "today" : "upcoming") as XmasDayState,
       sent: members.filter((m) => m.sentSteps.includes(xmasDayStep(day))).length,
       requests: forDay.length,
@@ -281,6 +362,7 @@ export function buildXmasList(members: ListMember[], leads: Lead[], now = new Da
     },
     sources: [...sources].map(([source, count]) => ({ source, count })).sort((a, b) => b.count - a.count),
     days,
+    copy,
     today,
     lastActivity,
     generatedAt: now.toISOString(),
@@ -288,8 +370,8 @@ export function buildXmasList(members: ListMember[], leads: Lead[], now = new Da
 }
 
 export function summarizeXmasList(data: XmasListData): XmasListSummary {
-  const { members: _members, requests: _requests, requestState: _state, ...summary } = data;
-  void _members; void _requests; void _state;
+  const { members: _members, requests: _requests, requestState: _state, copy: _copy, ...summary } = data;
+  void _members; void _requests; void _state; void _copy;
   return summary;
 }
 

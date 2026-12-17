@@ -2,6 +2,7 @@
 
 import { AlertTriangle, X } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 
 type Props = {
   open: boolean;
@@ -66,8 +67,10 @@ export function ConfirmDialog({
     };
   }, [loading, onCancel, open]);
 
-  if (!open) return null;
-  return (
+  if (!open || typeof document === "undefined") return null;
+  // Portal to <body>: a transformed or clipped ancestor (page panels, campaign
+  // workspaces) would otherwise trap this fixed overlay inside that area.
+  return createPortal(
     <div
       className="fixed inset-0 z-[120] flex items-end justify-center p-0 sm:items-center sm:p-4"
       style={{ backgroundColor: "var(--overlay)" }}
@@ -168,7 +171,8 @@ export function ConfirmDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
