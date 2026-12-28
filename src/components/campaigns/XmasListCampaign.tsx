@@ -92,7 +92,7 @@ export default function XmasListCampaign({ initial, initialError }: { initial: X
   const today = data.today ? data.days[data.today - 1] : null;
   const note = today
     ? <>Today is Day {today.day}: <b>{today.title}</b>. The daily email and text go out at 9 AM ET.</>
-    : data.status === "Scheduled" ? <>Day 1 opens Mon Dec 14 at 12:00 AM ET.</> : <>All twelve days are done.</>;
+    : data.status === "Scheduled" ? <>Day 1 opens Mon Dec 14 at 12:00 AM ET.</> : data.status === "Active" ? <>All 12 days are open to request through Dec 31. The daily emails and texts ended Dec 25.</> : <>All twelve days are done.</>;
 
   return (
     <div className={h.page}>

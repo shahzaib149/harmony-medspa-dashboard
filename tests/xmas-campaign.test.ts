@@ -145,3 +145,16 @@ test("a member's timeline lists the teaser, each day sent with its copy, then wh
   const gone = member({ id: "g", email: "g@example.test", emailOptIn: true, unsubscribedEmail: true, sentSteps: ["XMAS-D01"] });
   assert.deepEqual(memberTimeline(gone, copy, new Date("2026-12-17T12:00:00Z")).map((e) => e.kind), ["joined", "sent"]);
 });
+
+test("the Dec 26–31 extension stays Active and one person's specials count separately", () => {
+  assert.equal(buildXmasList([], [], new Date("2026-12-26T05:00:00Z")).status, "Active");
+  assert.equal(buildXmasList([], [], new Date("2027-01-01T04:59:00Z")).status, "Active");
+  assert.equal(buildXmasList([], [], new Date("2027-01-01T05:00:00Z")).status, "Ended");
+
+  const same = { email: "c@example.test", createdAt: "2026-12-28T18:00:00Z" };
+  const data = buildXmasList([], [lead({ id: "x1", offerCode: "XMAS26-D02", ...same }), lead({ id: "x2", offerCode: "XMAS26-D10", ...same })],
+    new Date("2026-12-28T19:00:00Z"), { x1: { purchased: true, amount: 199, purchasedAt: "2026-12-28T18:30:00Z" } });
+  assert.equal(data.metrics.requests, 2);
+  assert.equal(data.today, null);
+  assert.deepEqual([data.requestState.x1.purchased, data.requestState.x2.purchased], [true, false]);
+});

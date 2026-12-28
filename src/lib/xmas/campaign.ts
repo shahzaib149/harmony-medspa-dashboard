@@ -143,7 +143,8 @@ export function summarizeXmasBroad(data: XmasBroadData): XmasBroadSummary {
 export const XMAS_LIST_NAME = "12 Days Christmas List";
 export const XMAS_LIST_PATH = "/campaigns/christmas-list";
 export const XMAS_LIST_STARTS_AT = "2026-12-14T00:00:00-05:00";
-export const XMAS_LIST_ENDS_AT = "2026-12-26T00:00:00-05:00";
+/** Extension: all 12 days can be requested on /christmas from Dec 26 through Dec 31. Daily sends still end Dec 25. */
+export const XMAS_LIST_ENDS_AT = "2027-01-01T00:00:00-05:00";
 /** Requests count from Dec 1 (the teaser), matching the Overview's December card. */
 const REQUESTS_FROM = "2026-12-01T00:00:00-05:00";
 

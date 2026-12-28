@@ -141,7 +141,7 @@ export function xmasBroadCard(x: XmasBroadSummary): CampaignCardModel {
   };
 }
 
-export const XMAS_LIST_DESCRIPTION = "Daily gift email and text to people who joined the Christmas list, plus request confirmations. Dec 14–25.";
+export const XMAS_LIST_DESCRIPTION = "Daily gift email and text to people who joined the Christmas list, plus request confirmations. Daily gifts Dec 14–25; all 12 open to request through Dec 31.";
 
 export function xmasListCard(x: XmasListSummary): CampaignCardModel {
   return {
