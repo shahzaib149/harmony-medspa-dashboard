@@ -10,19 +10,20 @@ import CampaignCard, { FailedCampaignCard } from "@/components/campaigns/Campaig
 import CampaignSpotlight from "@/components/campaigns/CampaignSpotlight";
 import c from "@/components/campaigns/campaigns.module.css";
 import {
-  blackFridayCard, giftCardCard, lyraCard, xmasBroadCard, xmasListCard, reactivationCard, reactivationStatus, registryCard, showSpotlight, statusCounts, type CampaignCardModel,
+  blackFridayCard, giftCardCard, lyraCard, nourishCard, xmasBroadCard, xmasListCard, reactivationCard, reactivationStatus, registryCard, showSpotlight, statusCounts, type CampaignCardModel,
 } from "@/lib/campaigns/card-model";
 import { countdown, relativeTime } from "@/lib/campaigns/paginate";
 import { BLACK_FRIDAY_NAME, BLACK_FRIDAY_PATH, SEND_STEPS, nextSend } from "@/lib/black-friday/campaign";
 import { GIFT_BONUS_ENDS_AT, GIFT_BONUS_STARTS_AT, GIFT_CARDS_NAME } from "@/lib/gift-cards/campaign";
 import { LYRA_NAME } from "@/lib/lyra/campaign";
+import { NMG_NAME } from "@/lib/nourish/campaign";
 import { XMAS_BROAD_NAME, XMAS_LIST_NAME } from "@/lib/xmas/campaign";
 import { DEFAULT_CAMPAIGN_LABEL } from "@/lib/reactivation/model";
 import { CAMPAIGNS } from "@/lib/campaigns/registry";
 import type { CampaignsOverview } from "@/lib/campaigns/overview";
 
-/** Registry campaigns + Black Friday + Gift Cards + Lyra + Christmas broad + Christmas list + Reactivation. */
-export const TOTAL_CAMPAIGNS = CAMPAIGNS.length + 6;
+/** Registry campaigns + Black Friday + Gift Cards + Lyra + Nourish event + Christmas broad + Christmas list + Reactivation. */
+export const TOTAL_CAMPAIGNS = CAMPAIGNS.length + 7;
 
 const STATUS_ORDER = ["Active", "Scheduled", "Paused", "Idle", "Ended"];
 const TYPES = [["All", "All types"], ["Automatic", "Automatic"], ["Manual Enrollment", "Manual"]] as const;
@@ -102,6 +103,7 @@ export default function CampaignsClient({ initial }: { initial: CampaignsOvervie
     const bf = data.blackFriday ? blackFridayCard(data.blackFriday) : null;
     const gift = data.giftCards ? giftCardCard(data.giftCards) : null;
     const lyra = data.lyra ? lyraCard(data.lyra) : null;
+    const nourish = data.nourish ? nourishCard(data.nourish) : null;
     const xmasBroad = data.xmasBroad ? xmasBroadCard(data.xmasBroad) : null;
     const xmasList = data.xmasList ? xmasListCard(data.xmasList) : null;
     const reactivationOk = data.reactivation || !data.failed.includes("reactivation");
@@ -110,6 +112,7 @@ export default function CampaignsClient({ initial }: { initial: CampaignsOvervie
       { key: "black-friday", name: BLACK_FRIDAY_NAME, status: data.blackFriday?.status ?? "Active", type: "Automatic", text: bf?.description ?? "", model: bf },
       { key: "gift-cards", name: GIFT_CARDS_NAME, status: data.giftCards?.status ?? "Active", type: "Automatic", text: gift?.description ?? "", model: gift },
       { key: "lyra", name: LYRA_NAME, status: data.lyra?.status ?? "Active", type: "Automatic", text: lyra?.description ?? "", model: lyra },
+      { key: "nourish-move-glow", name: NMG_NAME, status: data.nourish?.status ?? "Active", type: "Automatic", text: nourish?.description ?? "", model: nourish },
       { key: "christmas-broad", name: XMAS_BROAD_NAME, status: data.xmasBroad?.status ?? "Active", type: "Automatic", text: xmasBroad?.description ?? "", model: xmasBroad },
       { key: "christmas-list", name: XMAS_LIST_NAME, status: data.xmasList?.status ?? "Active", type: "Automatic", text: xmasList?.description ?? "", model: xmasList },
       { key: "reactivation", name: DEFAULT_CAMPAIGN_LABEL, status: reactivationStatus(data.reactivation), type: "Manual Enrollment", text: "", model: reactivationOk ? reactivationCard(data.reactivation) : null },
@@ -136,8 +139,8 @@ export default function CampaignsClient({ initial }: { initial: CampaignsOvervie
   const running = items.filter((item) => item.status === "Active").length;
   const kpis = [
     { label: "Campaigns running", value: running, hint: `of ${TOTAL_CAMPAIGNS} campaigns` },
-    { label: "People in campaigns", value: registry.reduce((t, s) => t + s.totalLeads, 0) + (data.reactivation?.metrics.total ?? 0) + (data.blackFriday?.metrics.contacts ?? 0) + (data.giftCards?.metrics.requests ?? 0) + (data.lyra?.metrics.leads ?? 0) + (data.xmasList?.metrics.members ?? 0), hint: "leads, patients, list members and Black Friday contacts" },
-    { label: "Messages sent", value: registry.reduce((t, s) => t + s.messagesSent, 0) + (data.reactivation?.metrics.email ?? 0) + (data.blackFriday?.metrics.messagesSent ?? 0) + (data.giftCards?.metrics.confirmations ?? 0) + (data.lyra?.metrics.messages ?? 0) + (data.xmasBroad ? data.xmasBroad.metrics.textsSent + data.xmasBroad.metrics.emailsSent : 0) + (data.xmasList?.metrics.messages ?? 0), hint: "emails and texts, all campaigns" },
+    { label: "People in campaigns", value: registry.reduce((t, s) => t + s.totalLeads, 0) + (data.reactivation?.metrics.total ?? 0) + (data.blackFriday?.metrics.contacts ?? 0) + (data.giftCards?.metrics.requests ?? 0) + (data.lyra?.metrics.leads ?? 0) + (data.nourish?.metrics.registrations ?? 0) + (data.xmasList?.metrics.members ?? 0), hint: "leads, patients, list members and Black Friday contacts" },
+    { label: "Messages sent", value: registry.reduce((t, s) => t + s.messagesSent, 0) + (data.reactivation?.metrics.email ?? 0) + (data.blackFriday?.metrics.messagesSent ?? 0) + (data.giftCards?.metrics.confirmations ?? 0) + (data.lyra?.metrics.messages ?? 0) + (data.nourish?.metrics.messages ?? 0) + (data.xmasBroad ? data.xmasBroad.metrics.textsSent + data.xmasBroad.metrics.emailsSent : 0) + (data.xmasList?.metrics.messages ?? 0), hint: "emails and texts, all campaigns" },
     { label: "In progress now", value: registry.reduce((t, s) => t + s.activeLeads, 0) + (data.reactivation?.metrics.active ?? 0) + (data.giftCards?.metrics.open ?? 0), hint: "mid-sequence or awaiting follow-up" },
   ];
 
