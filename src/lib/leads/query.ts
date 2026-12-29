@@ -1,6 +1,7 @@
 import { isAiTag, NOT_A_LEAD_FILTER, NOT_A_LEAD_FORMULA } from "@/lib/leads/classification";
 import { leadViewFormula, normalizeLeadView } from "@/lib/leads/view";
 import { decemberOfferFormula } from "@/lib/campaigns/december";
+import { NMG_FILTER, NMG_FORMULA } from "@/lib/nourish/campaign";
 import { ALL_UTM_CAMPAIGNS, utmCampaignsFor } from "@/lib/google/campaign-registry";
 
 import type { DateTime } from "luxon";
@@ -58,9 +59,10 @@ export function buildLeadFormula(
   }
 
   exact(["source"], "Source");
-  // Lyra and 12 Days quick filters match several codes/sources; any other value is exact.
-  const decemberFormula = decemberOfferFormula(searchParams.get("offerCode")?.trim() ?? "");
-  if (decemberFormula) filters.push(decemberFormula);
+  // Lyra, 12 Days and Nourish event quick filters match several codes/sources; any other value is exact.
+  const offerFilter = searchParams.get("offerCode")?.trim() ?? "";
+  const campaignFormula = offerFilter === NMG_FILTER ? NMG_FORMULA : decemberOfferFormula(offerFilter);
+  if (campaignFormula) filters.push(campaignFormula);
   else exact(["offerCode"], "Offer Code");
   const leadType = searchParams.get("leadType")?.trim();
   if (leadType === NOT_A_LEAD_FILTER) filters.push(NOT_A_LEAD_FORMULA);

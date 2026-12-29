@@ -4,6 +4,7 @@ import type { CampaignSummary } from "@/lib/types/campaigns";
 import { BLACK_FRIDAY_NAME, BLACK_FRIDAY_PATH, type BlackFridayCampaignSummary } from "@/lib/black-friday/campaign";
 import { GIFT_CARDS_NAME, GIFT_CARDS_PATH, type GiftCardCampaignSummary } from "@/lib/gift-cards/campaign";
 import { LYRA_NAME, LYRA_PATH, type LyraCampaignSummary } from "@/lib/lyra/campaign";
+import { NMG_NAME, NMG_PATH, type NourishCampaignSummary } from "@/lib/nourish/campaign";
 import { DEFAULT_CAMPAIGN_LABEL } from "@/lib/reactivation/model";
 import { XMAS_BROAD_NAME, XMAS_BROAD_PATH, XMAS_LIST_NAME, XMAS_LIST_PATH, type XmasBroadSummary, type XmasListSummary } from "@/lib/xmas/campaign";
 import { REACTIVATION_PATH, type ReactivationCampaignSummary } from "@/lib/reactivation/campaign";
@@ -41,7 +42,7 @@ export function percent(part: number, total: number) {
 const n = (value: number) => value.toLocaleString("en-US");
 export const usd = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: value % 1 ? 2 : 0 });
 
-export const ACCENTS = { blackFriday: "#B9786A", giftCards: "#C8A46A", lyra: "#A8545A", reactivation: "#6F9A82", xmasBroad: "#8C2F39", xmasList: "#3F6B4F" } as const;
+export const ACCENTS = { blackFriday: "#B9786A", giftCards: "#C8A46A", lyra: "#A8545A", nourish: "#4F8A2B", reactivation: "#6F9A82", xmasBroad: "#8C2F39", xmasList: "#3F6B4F" } as const;
 
 export function registryCard(c: CampaignSummary): CampaignCardModel {
   return {
@@ -124,6 +125,20 @@ export function lyraCard(l: LyraCampaignSummary): CampaignCardModel {
     stats: [["From QR", n(l.metrics.qr)], ["Email opt-ins", n(l.metrics.emailOptIns)], ["Text opt-ins", n(l.metrics.smsOptIns)]],
     lastActivity: l.lastActivity,
     featured: l.status === "Active",
+  };
+}
+
+export const NMG_DESCRIPTION = "RSVPs for the free evening with The Elevated Plate (Fri Jan 15), from the website, the flyer QR code and Eventbrite.";
+
+export function nourishCard(e: NourishCampaignSummary): CampaignCardModel {
+  return {
+    key: "nourish-move-glow", name: NMG_NAME, description: NMG_DESCRIPTION, href: NMG_PATH, status: e.status, type: "Automatic",
+    channels: ["Email", "SMS"], chips: ["Event"], accent: ACCENTS.nourish, icon: "heart",
+    headline: { value: e.metrics.registrations, label: e.metrics.registrations === 1 ? "registration" : "registrations" },
+    ring: { percent: percent(e.metrics.booked, e.metrics.registrations), label: "booked" },
+    stats: [["Seats", n(e.metrics.seats)], ["Qualified", n(e.metrics.qualified)], ["Eventbrite", n(e.metrics.eventbrite)]],
+    lastActivity: e.lastActivity,
+    featured: e.status === "Active",
   };
 }
 

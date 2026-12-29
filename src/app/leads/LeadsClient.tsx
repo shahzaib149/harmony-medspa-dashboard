@@ -57,6 +57,7 @@ import type {
   LeadViewCounts
 } from "@/lib/leads/summary";
 import { GiftCardsTable } from "@/components/leads/GiftCardParts";
+import { NMG_FILTER } from "@/lib/nourish/campaign";
 import { LYRA_FILTER, XMAS_DAYS, XMAS_DAY_TITLES, XMAS_FILTER, decemberFilterLabel, xmasDayCode, xmasDayFromCode } from "@/lib/campaigns/december";
 import {
   AI_TAGS,
@@ -826,7 +827,7 @@ export default function LeadsClient() {
     smsFilter !== "all" ? { key: "smsStatus", label: smsFilter === "sent" ? "SMS sent" : "SMS not sent" } : null,
     emailFilter !== "all" ? { key: "emailStatus", label: emailFilter === "sent" ? "Email sent" : "Email not sent" } : null,
     leadTypeFilter !== "all" ? { key: "leadType", label: leadTypeFilter === NOT_A_LEAD_FILTER ? "Not a lead" : `Lead type: ${leadTypeFilter}` } : null,
-    offerCodeFilter !== "all" ? { key: "offerCode", label: offerCodeFilter === BLACK_FRIDAY_OFFER_CODE ? "Black Friday (BF2026)" : decemberFilterLabel(offerCodeFilter) ?? `Offer code: ${offerCodeFilter}` } : null,
+    offerCodeFilter !== "all" ? { key: "offerCode", label: offerCodeFilter === BLACK_FRIDAY_OFFER_CODE ? "Black Friday (BF2026)" : offerCodeFilter === NMG_FILTER ? "Nourish event Jan 15" : decemberFilterLabel(offerCodeFilter) ?? `Offer code: ${offerCodeFilter}` } : null,
     tagFilter.length ? { key: "tags", label: `Tags: ${tagFilter.join(", ")}` } : null,
   ].filter((chip): chip is { key: string; label: string } => Boolean(chip));
   const activeFilterCount = filterChips.length;
@@ -1637,6 +1638,7 @@ export default function LeadsClient() {
               Black Friday
             </button>
             {[
+              { value: NMG_FILTER, label: "Nourish event Jan 15", aria: "Show registrations for Nourish, Move & Glow (website and Eventbrite)" },
               { value: LYRA_FILTER, label: "Lyra Dec 10", aria: "Show Lyra event leads (offer code LYRA_2026_12_10 or Lyra source)" },
               { value: XMAS_FILTER, label: "12 Days", aria: "Show 12 Days of Christmas requests (offer codes XMAS26-D01 to D12)" },
             ].map((chip) => (
